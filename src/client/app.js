@@ -957,7 +957,7 @@ function spacesBox() {
           const res = await admin('space-delete', { name }, 'space');
           if (res.ok) { G.form.spaceMade = null; setMsg('space', `Huone ${name} on poistettu.`, 'ok'); }
         }))))))) : null,
-    h('label', { for: 'space-name' }, 'Uuden huoneen nimi osoitteeseen (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti'),
+    h('label', { for: 'space-name' }, 'Uuden huoneen nimi osoitteeseen (pienet kirjaimet a–z, numerot ja väliviiva)'),
     h('div', { class: 'row' },
       h('input', { id: 'space-name', type: 'text', value: f.name, oninput: (e) => { f.name = e.target.value = e.target.value.toLowerCase(); }, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '31' }),
       h('button', { class: 'ghost', id: 'space-create', disabled: G.busy, onclick: () => act(async () => {
