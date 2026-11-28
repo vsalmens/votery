@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CR358fCvmUrRXDvVNMNf+PDI24XsrI5rNgFpHkBPL24=' 'wasm-unsafe-eval'; style-src 'sha256-leC8c12SOVVLu7k6sQWpCF3d4vEkMNDdg52YX1aPokM='; connect-src https://votery.ville-95a.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P4cXAW7os4E8LapYHnmBfwjf5FQS94eZZbWI/++q+1E=' 'wasm-unsafe-eval'; style-src 'sha256-leC8c12SOVVLu7k6sQWpCF3d4vEkMNDdg52YX1aPokM='; connect-src https://votery.ville-95a.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -7198,16 +7198,29 @@ ${words.join("-")}`));
   function tellerView() {
     const st2 = G2.st;
     const slot = load("teller-slot");
+    const makeKeys = (sl) => act(async () => {
+      const made = await tellerKeys(st2.rounds.length, LIST);
+      save(`teller-${sl}`, made);
+      const res = await api("/teller/register", { slot: sl, pubs: made.map((k2) => k2.pub) });
+      if (res.error) {
+        save(`teller-${sl}`, null);
+        save("teller-slot", null);
+        setMsg("teller", errText(res.error));
+      } else setMsg("teller", null);
+    });
     if (!slot) {
       return h2(
         "section",
         { class: "card" },
         h2("h2", {}, "Ääntenlaskija"),
-        h2("p", {}, "Valitse, kumpi ääntenlaskija olet. Käytä koko kokouksen ajan tätä samaa laitetta ja selainta."),
-        h2("div", { class: "row" }, ["A", "B"].map((s2) => h2("button", { class: "primary", id: `slot-${s2}`, onclick: () => {
+        h2("p", {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st2.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
+        h2("p", { class: "note info" }, "Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avain katoaa, kierros joudutaan uusimaan."),
+        message("teller"),
+        ["A", "B"].map((s2) => st2.tellers[s2].registered ? h2("p", { class: "note ok", id: `slot-${s2}-taken` }, `Ääntenlaskija ${s2} on jo valittu toisella laitteella${st2.tellers[s2].confirmed ? " ja puheenjohtaja on vahvistanut avaimet" : ""}.`) : h2("button", { class: "primary", id: `slot-${s2}`, disabled: G2.busy, onclick: () => {
           save("teller-slot", s2);
-          render();
-        } }, `Olen ääntenlaskija ${s2}`)))
+          makeKeys(s2);
+        } }, `Olen ääntenlaskija ${s2}`)),
+        st2.tellers.A.registered && st2.tellers.B.registered ? h2("p", { class: "muted" }, "Molemmat ääntenlaskijat on jo valittu. Jos laskija vaihtuu, puheenjohtaja hylkää ensin vanhat avaimet.") : null
       );
     }
     const col = slot === "A" ? "a" : "b";
@@ -7218,21 +7231,12 @@ ${words.join("-")}`));
         "section",
         { class: "card" },
         h2("h2", {}, `Ääntenlaskija ${slot}`),
-        h2("p", {}, `Luo avaimet kaikille ${st2.rounds.length} kierrokselle kerralla. Yksityiset avaimet jäävät vain tälle laitteelle.`),
-        h2("p", { class: "note info" }, "Älä tyhjennä selaimen tietoja, älä käytä yksityistä selausta äläkä vaihda laitetta kesken kokouksen. Jos avain katoaa, kierros joudutaan uusimaan."),
+        h2("p", {}, "Avainten luonti jäi kesken. Yritä uudelleen tai vaihda roolia."),
         message("teller"),
         h2(
           "div",
           { class: "row" },
-          h2("button", { class: "primary", id: "make-keys", disabled: G2.busy, onclick: () => act(async () => {
-            const made = await tellerKeys(st2.rounds.length, LIST);
-            save(`teller-${slot}`, made);
-            const res = await api("/teller/register", { slot, pubs: made.map((k2) => k2.pub) });
-            if (res.error) {
-              save(`teller-${slot}`, null);
-              setMsg("teller", errText(res.error));
-            } else setMsg("teller", null);
-          }) }, "Luo avaimet"),
+          h2("button", { class: "primary", id: "make-keys", disabled: G2.busy, onclick: () => makeKeys(slot) }, "Luo avaimet"),
           h2("button", { class: "ghost", onclick: () => {
             save("teller-slot", null);
             render();

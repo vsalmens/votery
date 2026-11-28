@@ -17,7 +17,7 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
 ## Kokouksen alussa
 
 5. **Ääntenlaskijat A ja B valitaan.** Heti valinnan jälkeen kumpikin avaa omalla
-   puhelimellaan `#/laskija`, valitsee roolinsa ja painaa **Luo avaimet**.
+   puhelimellaan `#/laskija`, valitsee roolinsa (A tai B). Valinta luo avaimet samalla, ja toinen laskija näkee roolin varatuksi.
 6. Kumpikin lukee ääneen kolmen sanan tunnisteensa. Puheenjohtaja painaa **Vahvista**,
    jos yhteisen näkymän sanat ovat samat. Jos eivät, **Hylkää avaimet** ja uudestaan.
 7. Laskija ei saa tyhjentää selainta, käyttää yksityistä selausta eikä vaihtaa laitetta.

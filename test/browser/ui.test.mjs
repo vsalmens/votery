@@ -63,8 +63,12 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   await t.test('ääntenlaskijat luovat avaimet ja puheenjohtaja vahvistaa ne', async () => {
     for (const slot of ['A', 'B']) {
       const p = await open(`teller${slot}`, '#/laskija');
+      // Toinen laskija näkee, että A on jo valittu, eikä voi valita sitä.
+      if (slot === 'B') {
+        await p.waitForSelector('#slot-A-taken');
+        assert.equal(await p.locator('#slot-A').count(), 0);
+      }
       await p.click(`#slot-${slot}`);
-      await p.click('#make-keys');
       await p.waitForSelector('#teller-ready');
     }
     await chair.click('#chair-open');

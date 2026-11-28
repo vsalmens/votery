@@ -744,29 +744,38 @@ function manageBox(active) {
 function tellerView() {
   const st = G.st;
   const slot = load('teller-slot');
+  // Luo avaimet kaikille kierroksille ja vie julkiset avaimet palvelimelle.
+  const makeKeys = (sl) => act(async () => {
+    const made = await P.tellerKeys(st.rounds.length, LIST);
+    save(`teller-${sl}`, made); // tallennetaan ennen rekisteröintiä
+    const res = await api('/teller/register', { slot: sl, pubs: made.map((k) => k.pub) });
+    if (res.error) {
+      save(`teller-${sl}`, null);
+      save('teller-slot', null);
+      setMsg('teller', errText(res.error));
+    } else setMsg('teller', null);
+  });
   if (!slot) {
+    // Rooli on varattu heti, kun sen avaimet ovat palvelimella: toinen laskija näkee sen tästä.
     return h('section', { class: 'card' }, h('h2', {}, 'Ääntenlaskija'),
-      h('p', {}, 'Valitse, kumpi ääntenlaskija olet. Käytä koko kokouksen ajan tätä samaa laitetta ja selainta.'),
-      h('div', { class: 'row' }, ['A', 'B'].map((s) => h('button', { class: 'primary', id: `slot-${s}`, onclick: () => { save('teller-slot', s); render(); } }, `Olen ääntenlaskija ${s}`))));
+      h('p', {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
+      h('p', { class: 'note info' }, 'Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avain katoaa, kierros joudutaan uusimaan.'),
+      message('teller'),
+      ['A', 'B'].map((s) => (st.tellers[s].registered
+        ? h('p', { class: 'note ok', id: `slot-${s}-taken` }, `Ääntenlaskija ${s} on jo valittu toisella laitteella${st.tellers[s].confirmed ? ' ja puheenjohtaja on vahvistanut avaimet' : ''}.`)
+        : h('button', { class: 'primary', id: `slot-${s}`, disabled: G.busy, onclick: () => { save('teller-slot', s); makeKeys(s); } }, `Olen ääntenlaskija ${s}`))),
+      st.tellers.A.registered && st.tellers.B.registered ? h('p', { class: 'muted' }, 'Molemmat ääntenlaskijat on jo valittu. Jos laskija vaihtuu, puheenjohtaja hylkää ensin vanhat avaimet.') : null);
   }
   const col = slot === 'A' ? 'a' : 'b';
   const keys = load(`teller-${slot}`);
   const t = st.tellers[slot];
   if (!keys) {
+    // Tänne päädytään vain, jos avainten luonti keskeytyi.
     return h('section', { class: 'card' }, h('h2', {}, `Ääntenlaskija ${slot}`),
-      h('p', {}, `Luo avaimet kaikille ${st.rounds.length} kierrokselle kerralla. Yksityiset avaimet jäävät vain tälle laitteelle.`),
-      h('p', { class: 'note info' }, 'Älä tyhjennä selaimen tietoja, älä käytä yksityistä selausta äläkä vaihda laitetta kesken kokouksen. Jos avain katoaa, kierros joudutaan uusimaan.'),
+      h('p', {}, 'Avainten luonti jäi kesken. Yritä uudelleen tai vaihda roolia.'),
       message('teller'),
       h('div', { class: 'row' },
-        h('button', { class: 'primary', id: 'make-keys', disabled: G.busy, onclick: () => act(async () => {
-          const made = await P.tellerKeys(st.rounds.length, LIST);
-          save(`teller-${slot}`, made); // tallennetaan ennen rekisteröintiä
-          const res = await api('/teller/register', { slot, pubs: made.map((k) => k.pub) });
-          if (res.error) {
-            save(`teller-${slot}`, null);
-            setMsg('teller', errText(res.error));
-          } else setMsg('teller', null);
-        }) }, 'Luo avaimet'),
+        h('button', { class: 'primary', id: 'make-keys', disabled: G.busy, onclick: () => makeKeys(slot) }, 'Luo avaimet'),
         h('button', { class: 'ghost', onclick: () => { save('teller-slot', null); render(); } }, 'Vaihda roolia')));
   }
   const mine = (r) => r[`${col}Pub`] === keys[r.n - 1]?.pub;
