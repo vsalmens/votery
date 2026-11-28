@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ouO14h7bXWXvcb/d5b5P+vrc+ULp9n/JWKIsfkw3vFI=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SkM11eKjt8TxupClhJnXp7+vGMmf5IButgtYSglY5aQ=' 'wasm-unsafe-eval'; style-src 'sha256-CXCq4FzNQaiSO3eV7nz3tiXe1USuJiGYRwIpdEDHMdY='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -40,7 +40,14 @@ a { color: var(--yellow); }
 .art svg { display: block; width: 100%; height: auto; }
 .words { font-family: var(--mono); font-weight: 700; letter-spacing: 0.01em; }
 .words.big { font-size: 1.5rem; }
-.words.small { font-size: 0.85rem; font-weight: 500; }
+.big { font-size: 1.5rem; margin: 0.2rem 0 0.5rem; }
+.small { font-size: 0.85rem; margin-top: 0.2rem; }
+/* Lajit: lipputunniste on keltainen lippu, koodin tarkiste minttukehyksinen ja kursiivi, koodi valkoinen lappu. */
+.words.ticket, .words.chk, .words.code { padding: 0.08em 0.45em; box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: nowrap; }
+.words.ticket { background: var(--yellow); color: var(--navy); }
+.words.chk { background: var(--deep); color: var(--mint); outline: 2px dashed var(--mint); outline-offset: -2px; font-style: italic; font-weight: 600; }
+.words.code { background: var(--paper); color: var(--navy); }
+.note.ok .words.ticket { outline: 2px solid var(--navy); outline-offset: -2px; }
 .note .words.big { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
 #my-votes td { vertical-align: top; }
 #my-votes tr:last-child td { border-bottom: none; }
@@ -116,12 +123,14 @@ tr.own td { background: var(--yellow); color: var(--navy); font-weight: 700; }
 .list td.words { font-size: 0.9rem; }
 .rows .list { border: 2px solid var(--line); background: var(--deep); }
 .rows .list td { padding-left: 0.7rem; }
+.rows .list .words.ticket { font-size: 0.9rem; }
 .rows .list tr:last-child td { border-bottom: none; }
 ul { padding-left: 1.2rem; }
 ul.checks { list-style: none; padding: 0; columns: 12rem; font-size: 0.8rem; }
-ul.checks .words { font-weight: 500; }
+ul.checks li { margin: 0.25rem 0; }
+ul.checks .words.chk { outline-width: 1px; }
 li.used { font-weight: 700; color: var(--mint); }
-table.nums { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.nums { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
 table.nums th:first-child, table.nums td:first-child { text-align: left; }
 table.nums th { font-weight: 700; color: var(--muted); font-size: 0.8rem; }
@@ -159,7 +168,7 @@ footer a.on { color: var(--yellow); font-weight: 700; }
 body[data-view="koodit"] #app { max-width: 48rem; }
 .slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
 .slip { border: 1px dashed var(--muted); padding: 0.8rem; break-inside: avoid; }
-.slip .code { font-size: 1.15rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
+.slip .code { font-size: 1.15rem; margin: 0.4rem 0; overflow-wrap: anywhere; white-space: normal; display: inline-block; }
 @media print {
   * { color: #000 !important; background: none !important; box-shadow: none !important; }
   header, footer, .noprint { display: none !important; }
@@ -6408,7 +6417,7 @@ ${words.join("-")}`));
     return el;
   }
   var words3 = (n2) => n2 == null ? "–" : wordsOfNum(n2, LIST).join(" ");
-  var wordsEl = (n2) => h2("span", { class: "words" }, words3(n2));
+  var wordsEl = (n2, kind = "") => h2("span", { class: `words ${kind}` }, words3(n2));
   var hashWords = (b64hash) => words3(num39(unb64(b64hash)));
   async function api(path, body, secret2) {
     try {
@@ -6740,7 +6749,7 @@ ${words.join("-")}`));
       h2(
         "table",
         { class: "list" },
-        t2.rows.map((row) => h2("tr", {}, h2("td", { class: "words" }, words3(row.num)), h2("td", {}, choiceText(t2, row))))
+        t2.rows.map((row) => h2("tr", {}, h2("td", {}, wordsEl(row.num, "ticket")), h2("td", {}, choiceText(t2, row))))
       )
     );
   }
@@ -6857,7 +6866,7 @@ ${words.join("-")}`));
         h2("h3", {}, "Koodisi on jo käytetty tällä kierroksella"),
         h2("p", {}, "Et saanut lippua. Jos et itse hakenut lippua toisella laitteella, joku muu on käyttänyt koodiasi."),
         h2("p", {}, h2("strong", {}, "Ilmoita tästä heti puheenjohtajalle"), " (nosta käsi tai kirjoita videoneuvottelun keskusteluun), ennen kuin äänestys suljetaan."),
-        h2("p", { class: "muted" }, "Koodisi tarkiste: ", wordsEl(G2.myChk))
+        h2("p", { class: "muted" }, "Koodisi tarkiste: ", wordsEl(G2.myChk, "chk"))
       );
     }
     if (rec.error === "code_unknown") {
@@ -6943,7 +6952,7 @@ ${words.join("-")}`));
         "div",
         { class: "note ok", id: "vote-done" },
         h2("h3", {}, "Ääni annettu"),
-        h2("p", {}, "Lipputunnisteesi: ", wordsEl(G2.ticketNums?.[rec.ticketId])),
+        h2("p", {}, "Lipputunnisteesi: ", wordsEl(G2.ticketNums?.[rec.ticketId], "ticket")),
         h2("p", { class: "muted" }, "Näet oman äänesi tässä, kun tulos on laskettu. Kaikki äänet ovat Kokous-näkymässä.")
       );
     } else if (rec.vote && rec.error !== "late") {
@@ -6982,7 +6991,7 @@ ${words.join("-")}`));
       code && G2.form.showCheck ? h2(
         "div",
         { id: "my-check" },
-        h2("p", {}, "Koodisi tarkiste: ", wordsEl(G2.myChk)),
+        h2("p", {}, "Koodisi tarkiste: ", wordsEl(G2.myChk, "chk")),
         r2 ? myCodeStatus(r2, "code-status-check") : null,
         h2("p", { class: "muted" }, "Tarkiste ei paljasta koodia. Esteellinen voi sen avulla osoittaa, ettei hänen koodiaan ole käytetty.")
       ) : null,
@@ -7007,7 +7016,7 @@ ${words.join("-")}`));
         "tr",
         { "data-round": r2.n },
         h2("td", {}, h2("div", { class: "muted" }, `Kierros ${r2.n}`), t2.content.question),
-        row ? h2("td", {}, h2("strong", {}, choiceText(t2, row)), h2("div", { class: "words small" }, words3(row.num))) : h2("td", { class: "missing" }, "Ääntäsi ei löydy lasketuista. Ilmoita puheenjohtajalle.")
+        row ? h2("td", {}, h2("strong", {}, choiceText(t2, row)), h2("div", { class: "small" }, wordsEl(row.num, "ticket"))) : h2("td", { class: "missing" }, "Ääntäsi ei löydy lasketuista. Ilmoita puheenjohtajalle.")
       );
     }).filter(Boolean);
     if (!items.length) return null;
@@ -7036,7 +7045,7 @@ ${words.join("-")}`));
         h2("h3", {}, "Oma äänesi"),
         h2("p", {}, h2("span", { class: "chosen" }, choiceText(t2, row))),
         h2("p", { class: "muted" }, "Lipputunnisteesi"),
-        h2("p", { class: "words big", id: "own-ticket" }, words3(row.num)),
+        h2("p", { class: "big" }, h2("span", { class: "words ticket", id: "own-ticket" }, words3(row.num))),
         h2("p", { class: "muted" }, "Äänesi on mukana laskennassa. Löydät saman rivin tällä tunnisteella Kokous-näkymän listasta.")
       ) : done && mine ? h2("p", { class: "note alarm", id: "own-missing" }, "Ääntäsi ei löydy lasketuista äänistä. Ilmoita heti puheenjohtajalle.") : null,
       G2.form.showCheck ? null : myCodeStatus(r2)
@@ -7181,7 +7190,7 @@ npm ci && npm run verify`),
           b2 ? h2("ul", { class: "checks", "data-round": r2.n }, b2.used.map((u2) => h2(
             "li",
             { class: u2.chk === target ? "used" : "" },
-            h2("span", { class: "words" }, words3(u2.chk)),
+            h2("span", { class: "words chk" }, words3(u2.chk)),
             u2.kind === 1 ? h2("span", { class: "tag" }, "rajoitettu") : null
           ))) : null
         );
@@ -7776,7 +7785,7 @@ npm ci && npm run verify`),
           { class: "note ok", id: "kiosk-done" },
           h2("h2", {}, "Äänesi on tallennettu"),
           h2("p", {}, "Se lähetetään, kun puheenjohtaja avaa äänestyksen. Lipputunnisteesi:"),
-          h2("p", { class: "words big", id: "kiosk-ticket" }, words3(G2.kioskDone.num)),
+          h2("p", { class: "big" }, h2("span", { class: "words ticket", id: "kiosk-ticket" }, words3(G2.kioskDone.num))),
           h2("p", { class: "muted" }, "Kirjoita sanat muistiin, jos haluat tarkistaa äänesi tulostaululta.")
         ),
         h2("button", { class: "primary", id: "kiosk-next", onclick: () => {
@@ -7842,7 +7851,7 @@ npm ci && npm run verify`),
           { class: "slip" },
           h2("div", { class: "muted" }, kind ? "Rajoitettu koodi" : "Äänestyskoodi", ` · ${st2.election}`),
           h2("div", { class: "words code" }, c2.code),
-          h2("div", { class: "muted" }, location.origin + location.pathname)
+          h2("div", { class: "muted" }, location.origin + location.pathname + location.search)
         )))
       );
     };

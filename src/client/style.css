@@ -31,7 +31,14 @@ a { color: var(--yellow); }
 .art svg { display: block; width: 100%; height: auto; }
 .words { font-family: var(--mono); font-weight: 700; letter-spacing: 0.01em; }
 .words.big { font-size: 1.5rem; }
-.words.small { font-size: 0.85rem; font-weight: 500; }
+.big { font-size: 1.5rem; margin: 0.2rem 0 0.5rem; }
+.small { font-size: 0.85rem; margin-top: 0.2rem; }
+/* Lajit: lipputunniste on keltainen lippu, koodin tarkiste minttukehyksinen ja kursiivi, koodi valkoinen lappu. */
+.words.ticket, .words.chk, .words.code { padding: 0.08em 0.45em; box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: nowrap; }
+.words.ticket { background: var(--yellow); color: var(--navy); }
+.words.chk { background: var(--deep); color: var(--mint); outline: 2px dashed var(--mint); outline-offset: -2px; font-style: italic; font-weight: 600; }
+.words.code { background: var(--paper); color: var(--navy); }
+.note.ok .words.ticket { outline: 2px solid var(--navy); outline-offset: -2px; }
 .note .words.big { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
 #my-votes td { vertical-align: top; }
 #my-votes tr:last-child td { border-bottom: none; }
@@ -107,12 +114,14 @@ tr.own td { background: var(--yellow); color: var(--navy); font-weight: 700; }
 .list td.words { font-size: 0.9rem; }
 .rows .list { border: 2px solid var(--line); background: var(--deep); }
 .rows .list td { padding-left: 0.7rem; }
+.rows .list .words.ticket { font-size: 0.9rem; }
 .rows .list tr:last-child td { border-bottom: none; }
 ul { padding-left: 1.2rem; }
 ul.checks { list-style: none; padding: 0; columns: 12rem; font-size: 0.8rem; }
-ul.checks .words { font-weight: 500; }
+ul.checks li { margin: 0.25rem 0; }
+ul.checks .words.chk { outline-width: 1px; }
 li.used { font-weight: 700; color: var(--mint); }
-table.nums { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.nums { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
 table.nums th:first-child, table.nums td:first-child { text-align: left; }
 table.nums th { font-weight: 700; color: var(--muted); font-size: 0.8rem; }
@@ -150,7 +159,7 @@ footer a.on { color: var(--yellow); font-weight: 700; }
 body[data-view="koodit"] #app { max-width: 48rem; }
 .slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
 .slip { border: 1px dashed var(--muted); padding: 0.8rem; break-inside: avoid; }
-.slip .code { font-size: 1.15rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
+.slip .code { font-size: 1.15rem; margin: 0.4rem 0; overflow-wrap: anywhere; white-space: normal; display: inline-block; }
 @media print {
   * { color: #000 !important; background: none !important; box-shadow: none !important; }
   header, footer, .noprint { display: none !important; }

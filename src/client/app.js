@@ -44,7 +44,9 @@ function h(tag, attrs, ...kids) {
 }
 
 const words3 = (n) => (n == null ? '–' : wordsOfNum(n, LIST).join(' '));
-const wordsEl = (n) => h('span', { class: 'words' }, words3(n));
+// Sanatunnisteilla on lajinsa mukainen ulkoasu, jotta ne eivät sekoitu keskenään:
+// 'ticket' = lipputunniste (keltainen), 'chk' = koodin tarkiste (minttu kehys), 'code' = itse koodi (valkoinen).
+const wordsEl = (n, kind = '') => h('span', { class: `words ${kind}` }, words3(n));
 const hashWords = (b64hash) => words3(num39(unb64(b64hash)));
 
 async function api(path, body, secret) {
@@ -363,7 +365,7 @@ function voteRows(r) {
     h('h3', {}, `Lipputunnisteet ja äänet (${t.rows.length})`),
     h('p', { class: 'muted' }, 'Jokainen rivi on yksi ääni. Lipputunniste ei kerro, kenen ääni on; äänestäjä näkee oman äänensä omalta laitteeltaan.'),
     h('table', { class: 'list' },
-      t.rows.map((row) => h('tr', {}, h('td', { class: 'words' }, words3(row.num)), h('td', {}, choiceText(t, row))))));
+      t.rows.map((row) => h('tr', {}, h('td', {}, wordsEl(row.num, 'ticket')), h('td', {}, choiceText(t, row))))));
 }
 
 function myCodeStatus(r, id = 'code-status') {
@@ -471,7 +473,7 @@ function ticketError(r, rec) {
       h('h3', {}, 'Koodisi on jo käytetty tällä kierroksella'),
       h('p', {}, 'Et saanut lippua. Jos et itse hakenut lippua toisella laitteella, joku muu on käyttänyt koodiasi.'),
       h('p', {}, h('strong', {}, 'Ilmoita tästä heti puheenjohtajalle'), ' (nosta käsi tai kirjoita videoneuvottelun keskusteluun), ennen kuin äänestys suljetaan.'),
-      h('p', { class: 'muted' }, 'Koodisi tarkiste: ', wordsEl(G.myChk)));
+      h('p', { class: 'muted' }, 'Koodisi tarkiste: ', wordsEl(G.myChk, 'chk')));
   }
   if (rec.error === 'code_unknown') {
     return h('div', { class: 'note error', id: 'code-unknown' }, h('p', {}, 'Koodia ei tunnisteta. Tarkista, että kirjoitit sen oikein.'), change);
@@ -534,7 +536,7 @@ function voterView() {
   else if (rec.done) {
     body = h('div', { class: 'note ok', id: 'vote-done' },
       h('h3', {}, 'Ääni annettu'),
-      h('p', {}, 'Lipputunnisteesi: ', wordsEl(G.ticketNums?.[rec.ticketId])),
+      h('p', {}, 'Lipputunnisteesi: ', wordsEl(G.ticketNums?.[rec.ticketId], 'ticket')),
       h('p', { class: 'muted' }, 'Näet oman äänesi tässä, kun tulos on laskettu. Kaikki äänet ovat Kokous-näkymässä.'));
   } else if (rec.vote && rec.error !== 'late') {
     body = h('div', { class: 'note info', id: 'vote-sending' }, h('h3', {}, 'Ääntä lähetetään'),
@@ -558,7 +560,7 @@ function voterExtras(r) {
   const code = G.st && load('code');
   return h('section', { class: 'card quiet' },
     code && G.form.showCheck ? h('div', { id: 'my-check' },
-      h('p', {}, 'Koodisi tarkiste: ', wordsEl(G.myChk)),
+      h('p', {}, 'Koodisi tarkiste: ', wordsEl(G.myChk, 'chk')),
       r ? myCodeStatus(r, 'code-status-check') : null,
       h('p', { class: 'muted' }, 'Tarkiste ei paljasta koodia. Esteellinen voi sen avulla osoittaa, ettei hänen koodiaan ole käytetty.')) : null,
     h('div', { class: 'row' },
@@ -575,7 +577,7 @@ function myVotes(skip) {
     const row = t.rows.find((x) => x.ticket === load(`r${r.n}`).ticketId);
     return h('tr', { 'data-round': r.n },
       h('td', {}, h('div', { class: 'muted' }, `Kierros ${r.n}`), t.content.question),
-      row ? h('td', {}, h('strong', {}, choiceText(t, row)), h('div', { class: 'words small' }, words3(row.num)))
+      row ? h('td', {}, h('strong', {}, choiceText(t, row)), h('div', { class: 'small' }, wordsEl(row.num, 'ticket')))
         : h('td', { class: 'missing' }, 'Ääntäsi ei löydy lasketuista. Ilmoita puheenjohtajalle.'));
   }).filter(Boolean);
   if (!items.length) return null;
@@ -598,7 +600,7 @@ function voterResult(r) {
     row ? h('div', { class: 'note ok', id: 'own-row' }, h('h3', {}, 'Oma äänesi'),
       h('p', {}, h('span', { class: 'chosen' }, choiceText(t, row))),
       h('p', { class: 'muted' }, 'Lipputunnisteesi'),
-      h('p', { class: 'words big', id: 'own-ticket' }, words3(row.num)),
+      h('p', { class: 'big' }, h('span', { class: 'words ticket', id: 'own-ticket' }, words3(row.num))),
       h('p', { class: 'muted' }, 'Äänesi on mukana laskennassa. Löydät saman rivin tällä tunnisteella Kokous-näkymän listasta.'))
       : done && mine ? h('p', { class: 'note alarm', id: 'own-missing' }, 'Ääntäsi ei löydy lasketuista äänistä. Ilmoita heti puheenjohtajalle.') : null,
     G.form.showCheck ? null : myCodeStatus(r));
@@ -701,7 +703,7 @@ function auditorView() {
         h('p', {}, `Käytettyjen koodien tarkisteet (${b ? b.used.length : '–'})`),
         h('p', { class: 'muted' }, 'Nämä ovat koodien tarkisteita: niistä näkee, millä koodeilla on haettu lippu. Ne eivät ole lipputunnisteita, eikä niistä voi päätellä, kuka äänesti mitä. Lipputunnisteet ja äänet ovat Kokous-näkymässä.'),
         b ? h('ul', { class: 'checks', 'data-round': r.n }, b.used.map((u) => h('li', { class: u.chk === target ? 'used' : '' },
-          h('span', { class: 'words' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
+          h('span', { class: 'words chk' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
     }),
     sourceBox(),
   ];
@@ -1182,7 +1184,7 @@ function kioskView() {
     card = h('section', { class: 'card' }, h('div', { class: 'note ok', id: 'kiosk-done' },
       h('h2', {}, 'Äänesi on tallennettu'),
       h('p', {}, 'Se lähetetään, kun puheenjohtaja avaa äänestyksen. Lipputunnisteesi:'),
-      h('p', { class: 'words big', id: 'kiosk-ticket' }, words3(G.kioskDone.num)),
+      h('p', { class: 'big' }, h('span', { class: 'words ticket', id: 'kiosk-ticket' }, words3(G.kioskDone.num))),
       h('p', { class: 'muted' }, 'Kirjoita sanat muistiin, jos haluat tarkistaa äänesi tulostaululta.')),
       h('button', { class: 'primary', id: 'kiosk-next', onclick: () => { G.kioskDone = null; render(); } }, 'Valmis, seuraava äänestäjä'));
   } else if (!r) {
@@ -1228,7 +1230,7 @@ function codesView() {
       h('div', { class: 'slips' }, own.map((c) => h('div', { class: 'slip' },
         h('div', { class: 'muted' }, kind ? 'Rajoitettu koodi' : 'Äänestyskoodi', ` · ${st.election}`),
         h('div', { class: 'words code' }, c.code),
-        h('div', { class: 'muted' }, location.origin + location.pathname)))));
+        h('div', { class: 'muted' }, location.origin + location.pathname + location.search)))));
   };
   return [
     h('section', { class: 'card noprint' }, h('h2', {}, 'Koodien luonti'),
