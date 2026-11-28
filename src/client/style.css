@@ -14,6 +14,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 syst
 body[data-view="kokous"] #app { max-width: 68rem; }
 header { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.5rem 0 0.25rem; }
 h1 { font-size: 1.15rem; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+header a { color: inherit; text-decoration: none; }
+header a:hover { text-decoration: underline; }
 header .muted { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--yellow); }
 h2 { font-size: 1.9rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.025em; margin: 0.2rem 0 0.6rem; text-wrap: balance; }
 h3 { font-size: 1.05rem; font-weight: 700; margin: 1rem 0 0.4rem; }
@@ -96,6 +98,9 @@ td { padding: 0.45rem 0.4rem; border-bottom: 2px solid var(--line); vertical-ali
 .result td.bar { background: none; }
 .result td.bar div { height: 1.2rem; background: var(--yellow); min-width: 3px; outline: 2px solid var(--navy); }
 .tag { display: inline-block; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; border: 2px solid currentColor; padding: 0 0.4rem; margin-left: 0.5rem; text-transform: uppercase; color: var(--pink); }
+.tag.space { color: var(--navy); background: var(--pink); border-color: var(--pink); margin-left: 0; }
+#spaces td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+#spaces a { overflow-wrap: anywhere; }
 tr.own td { background: var(--yellow); color: var(--navy); font-weight: 700; }
 .list td.words { font-size: 0.9rem; }
 .rows .list { border: 2px solid var(--line); background: var(--deep); }

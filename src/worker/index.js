@@ -23,10 +23,27 @@ const CORS = {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const stub = env.ELECTION_DO.get(env.ELECTION_DO.idFromName('votery'));
-    return stub.fetch(request);
+    // Tila valitaan polun alusta: /s/<tila>/... on kokeilutila, muu on varsinainen kokous.
+    // Jokainen tila on oma Durable Objectinsa: oma tietokanta, salasana ja kokous.
+    const url = new URL(request.url);
+    const m = url.pathname.match(/^\/s\/([^/]+)(\/.*)$/);
+    if (m && !SPACE_NAME.test(m[1])) return json({ error: 'no_space' }, 404);
+    if (m) url.pathname = m[2];
+    if (url.pathname.startsWith('/internal/')) return json({ error: 'not_found' }, 404); // vain DO:lta toiselle
+    // Selaimen lähettämät sisäiset otsakkeet eivät koskaan pääse perille.
+    const headers = new Headers(request.headers);
+    headers.delete(INTERNAL);
+    headers.delete(SPACE);
+    if (m) headers.set(SPACE, m[1]);
+    const body = request.method === 'POST' ? await request.arrayBuffer() : undefined;
+    return spaceStub(env, m?.[1]).fetch(new Request(url, { method: request.method, headers, body }));
   },
 };
+
+const SPACE = 'X-Votery-Space';
+const INTERNAL = 'X-Votery-Internal';
+const SPACE_NAME = /^[a-z0-9][a-z0-9-]{1,30}$/;
+const spaceStub = (env, name) => env.ELECTION_DO.get(env.ELECTION_DO.idFromName(name ? `space:${name}` : 'votery'));
 
 class HttpError extends Error {
   constructor(status, code) {
@@ -66,6 +83,12 @@ export class Election extends DurableObject {
     this.keys = new Map(); // tuodut RSA-avaimet muistissa
     // Workersissa on natiivi RSA-RAW; Nodessa (ei käytössä tuotannossa) ei.
     this.suite = RSABSSA.SHA384.PSS.Randomized({ supportsRSARAW: env.RSA_RAW !== 'off' });
+    // Kokeilutilan tietokanta luodaan vasta, kun tila perustetaan: pelkkä osoitteen
+    // arvaaminen ei luo mitään. Varsinainen kokous alustetaan ensimmäisellä pyynnöllä.
+    this.ready = this.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).toArray().length > 0;
+  }
+
+  init(name) {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS codes(auth TEXT PRIMARY KEY, kind INTEGER NOT NULL, chk INTEGER NOT NULL) WITHOUT ROWID;
@@ -78,7 +101,8 @@ export class Election extends DurableObject {
       CREATE TABLE IF NOT EXISTS votes(round INTEGER NOT NULL, ticket TEXT NOT NULL, prefix TEXT NOT NULL,
         bsig TEXT NOT NULL, ct TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY(round, ticket)) WITHOUT ROWID;
     `);
-    if (!this.meta('salt')) this.begin(env.ELECTION || 'default', parseInt(env.ROUNDS || '20', 10) || 20);
+    this.ready = true;
+    if (!this.meta('salt')) this.begin(name, parseInt(this.env.ROUNDS || '20', 10) || 20);
   }
 
   // Aloittaa tyhjän kokouksen: uusi suola ja esiluodut kierrokset.
@@ -90,7 +114,7 @@ export class Election extends DurableObject {
   }
 
   election() {
-    return this.meta('election') || this.election();
+    return this.meta('election') || this.env.ELECTION || 'default';
   }
 
   meta(k) {
@@ -108,6 +132,12 @@ export class Election extends DurableObject {
     try {
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname}`;
+      const space = request.headers.get(SPACE);
+      if (request.headers.get(INTERNAL) === '1') return json(await this.internal(url.pathname, await request.json()));
+      if (!this.ready) {
+        if (space) fail(404, 'no_space');
+        this.init(this.env.ELECTION || 'default');
+      }
       if (route === 'GET /state') return json(await this.state());
       if (route === 'GET /board') return json(this.board(parseInt(url.searchParams.get('round'), 10)));
       if (request.method !== 'POST') fail(404, 'not_found');
@@ -135,6 +165,8 @@ export class Election extends DurableObject {
         case '/admin/start': return json(this.start(body));
         case '/admin/close': return json(this.close(body));
         case '/admin/count': return json(this.count(body));
+        case '/admin/space': return json(await this.spaceCreate(body, space));
+        case '/admin/space-delete': return json(await this.spaceDelete(body, space));
         default: fail(404, 'not_found');
       }
     } catch (e) {
@@ -154,6 +186,56 @@ export class Election extends DurableObject {
     if (given !== stored && given !== envHash) fail(401, 'unauthorized');
   }
 
+  // --- Kokeilutilat --------------------------------------------------------
+  // Varsinaisen kokouksen hallinta voi perustaa erillisiä tiloja kokeiluun. Tila saa
+  // oman alkusalasanan, jonka sen käyttäjä vaihtaa omakseen.
+
+  spaces() { return JSON.parse(this.meta('spaces') || '[]'); }
+
+  async spaceCall(name, path, body) {
+    const res = await spaceStub(this.env, name).fetch(new Request(`https://do${path}`, {
+      method: 'POST', headers: { [INTERNAL]: '1', [SPACE]: name, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }));
+    return res.json();
+  }
+
+  async spaceCreate({ name }, space) {
+    if (space) fail(403, 'main_only');
+    if (typeof name !== 'string' || !SPACE_NAME.test(name)) fail(400, 'bad_name');
+    if (this.spaces().length >= 50) fail(409, 'too_many');
+    const raw = crypto.getRandomValues(new Uint8Array(20));
+    const secret = Array.from(raw, (x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('').replace(/(.{5})(?=.)/g, '$1-');
+    const res = await this.spaceCall(name, '/internal/create', { name, hash: b64(await sha256(enc.encode(secret))) });
+    if (res.error) fail(409, res.error);
+    this.setMeta('spaces', JSON.stringify([...this.spaces().filter((x) => x !== name), name].sort()));
+    return { ok: true, space: name, secret };
+  }
+
+  async spaceDelete({ name }, space) {
+    if (space) fail(403, 'main_only');
+    if (!this.spaces().includes(name)) fail(404, 'no_space');
+    await this.spaceCall(name, '/internal/delete', {});
+    this.setMeta('spaces', JSON.stringify(this.spaces().filter((x) => x !== name)));
+    return { ok: true };
+  }
+
+  // Vain toisen Durable Objectin kutsuttavissa: Worker poistaa otsakkeen ulkoa tulevista.
+  async internal(path, body) {
+    if (path === '/internal/create') {
+      if (this.ready) return { error: 'space_exists' };
+      this.init(body.name);
+      this.setMeta('admin_hash', body.hash);
+      return { ok: true };
+    }
+    if (path === '/internal/delete') {
+      await this.ctx.storage.deleteAll();
+      this.keys.clear();
+      this.ready = false;
+      return { ok: true };
+    }
+    return { error: 'not_found' };
+  }
+
   // Hallintasalasanan vaihto sivulta. Vanha sivulta asetettu salaisuus lakkaa kelpaamasta.
   async setSecret({ secret }) {
     // Vain ASCII: salaisuus kulkee HTTP-otsakkeessa, jossa muut merkit eivät ole luotettavia.
@@ -168,10 +250,10 @@ export class Election extends DurableObject {
     if (!Number.isInteger(rounds) || rounds < 1 || rounds > 99) fail(400, 'bad_request');
     if (name === this.election()) fail(409, 'same_name'); // selaimen tallennus on kokouskohtainen
     if (this.sql.exec(`SELECT n FROM rounds WHERE phase IN ('tickets', 'voting')`).toArray().length) fail(409, 'round_active');
-    const admin = this.meta('admin_hash');
+    const keep = ['admin_hash', 'spaces'].map((k) => [k, this.meta(k)]);
     this.sql.exec('DELETE FROM votes; DELETE FROM used; DELETE FROM codes; DELETE FROM rounds; DELETE FROM meta;');
     this.keys.clear();
-    if (admin) this.setMeta('admin_hash', admin);
+    for (const [k, v] of keep) if (v) this.setMeta(k, v);
     this.begin(name, rounds);
     return { ok: true, election: name };
   }
@@ -195,6 +277,7 @@ export class Election extends DurableObject {
     }
     return {
       election: this.election(),
+      spaces: this.spaces(),
       salt: this.meta('salt'),
       codes: { regular: kinds[0] || 0, restricted: kinds[1] || 0 },
       tellers,

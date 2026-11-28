@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kTp6YqYP/veeyHIugmvAtFJM2vWviYdrFaue8cib/ec=' 'wasm-unsafe-eval'; style-src 'sha256-s+j8ZUEC3oyCZsa3Z+nY55zTuiGQ92llszTnJZFJIDA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xsvvsqm4nVqb87Yr6oKDA106gj8OiQxc/vjYQU7Pd0o=' 'wasm-unsafe-eval'; style-src 'sha256-P0405flfmgfVYP0s79gsf2/zWAB8m598zI2izF3Jvf4='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -23,6 +23,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 syst
 body[data-view="kokous"] #app { max-width: 68rem; }
 header { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.5rem 0 0.25rem; }
 h1 { font-size: 1.15rem; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+header a { color: inherit; text-decoration: none; }
+header a:hover { text-decoration: underline; }
 header .muted { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--yellow); }
 h2 { font-size: 1.9rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.025em; margin: 0.2rem 0 0.6rem; text-wrap: balance; }
 h3 { font-size: 1.05rem; font-weight: 700; margin: 1rem 0 0.4rem; }
@@ -105,6 +107,9 @@ td { padding: 0.45rem 0.4rem; border-bottom: 2px solid var(--line); vertical-ali
 .result td.bar { background: none; }
 .result td.bar div { height: 1.2rem; background: var(--yellow); min-width: 3px; outline: 2px solid var(--navy); }
 .tag { display: inline-block; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; border: 2px solid currentColor; padding: 0 0.4rem; margin-left: 0.5rem; text-transform: uppercase; color: var(--pink); }
+.tag.space { color: var(--navy); background: var(--pink); border-color: var(--pink); margin-left: 0; }
+#spaces td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+#spaces a { overflow-wrap: anywhere; }
 tr.own td { background: var(--yellow); color: var(--navy); font-weight: 700; }
 .list td.words { font-size: 0.9rem; }
 .rows .list { border: 2px solid var(--line); background: var(--deep); }
@@ -6365,6 +6370,9 @@ ${words.join("-")}`));
   var SOURCE = "https://raw.githubusercontent.com/vsalmens/votery/main/index.html";
   var PAGE = "https://vsalmens.github.io/votery/";
   var REPO = "vsalmens/votery";
+  var SPACE = (/^\?([a-z0-9][a-z0-9-]{1,30})$/.exec(location.search.split("&")[0]) || [])[1] || "";
+  var SCOPE = SPACE ? `${SPACE}/` : "";
+  var ADMIN_KEY = `votery-admin${SPACE ? `:${SPACE}` : ""}`;
   var LIST = fi_7776_default.trim().split("\n");
   var LISTSET = new Set(LIST);
   var SEND_DELAY_MS = 2e4;
@@ -6402,7 +6410,7 @@ ${words.join("-")}`));
   var hashWords = (b64hash) => words3(num39(unb64(b64hash)));
   async function api(path, body, secret2) {
     try {
-      const res = await fetch(API + path, body === void 0 ? { cache: "no-store" } : {
+      const res = await fetch(API + (SPACE ? `/s/${SPACE}` : "") + path, body === void 0 ? { cache: "no-store" } : {
         method: "POST",
         headers: { "Content-Type": "application/json", ...secret2 ? { Authorization: `Bearer ${secret2}` } : {} },
         body: JSON.stringify(body)
@@ -6412,7 +6420,7 @@ ${words.join("-")}`));
       return { error: "network" };
     }
   }
-  var key = (name) => `votery:${G2.st.election}:${name}`;
+  var key = (name) => `votery:${SCOPE}${G2.st.election}:${name}`;
   var load = (name) => JSON.parse(localStorage.getItem(key(name)) || "null");
   var save = (name, v2) => v2 == null ? localStorage.removeItem(key(name)) : localStorage.setItem(key(name), JSON.stringify(v2));
   function idb(mode, fn) {
@@ -6434,7 +6442,7 @@ ${words.join("-")}`));
       };
     });
   }
-  var keyId = (n2) => `${G2.st.election}:${n2}`;
+  var keyId = (n2) => `${SCOPE}${G2.st.election}:${n2}`;
   var ERRORS = {
     network: "Yhteys palvelimeen ei toimi. Yritä uudelleen.",
     phase: "Toiminto ei ole mahdollinen kierroksen tässä vaiheessa.",
@@ -6448,8 +6456,12 @@ ${words.join("-")}`));
     teller_registered: "Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.",
     teller_confirmed: "Tämän ääntenlaskijan avaimet on jo vahvistettu.",
     wrong_key: "Avain ei vastaa palvelimelle rekisteröityä avainta.",
+    no_space: "Tätä kokeilutilaa ei ole. Tarkista osoite.",
+    space_exists: "Tämänniminen tila on jo olemassa.",
+    main_only: "Kokeilutiloja hallitaan varsinaisen kokouksen Hallinnasta.",
+    too_many: "Kokeilutiloja on jo enimmäismäärä. Poista jokin ensin.",
     weak_secret: "Hallintasalasanassa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.",
-    bad_name: "Kokouksen nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja, 3–40 merkkiä.",
+    bad_name: "Nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja: kokouksen nimessä 3–40 merkkiä, tilan nimessä 2–31 eikä kirjaimia ä, ö tai å.",
     same_name: "Uuden kokouksen nimen pitää erota nykyisestä.",
     bad_request: "Virheellinen pyyntö.",
     internal: "Palvelimen virhe."
@@ -6463,7 +6475,8 @@ ${words.join("-")}`));
   var route = () => location.hash.replace(/^#\/?/, "").split("?")[0].replace(/^tarkastaja$/, "tarkastus").replace(/^taulu$/, "kokous");
   async function refresh() {
     const st2 = await api("/state");
-    if (st2.error) G2.offline = true;
+    G2.noSpace = st2.error === "no_space";
+    if (st2.error) G2.offline = !G2.noSpace;
     else {
       G2.offline = false;
       G2.st = st2;
@@ -7155,10 +7168,10 @@ npm ci && npm run verify`),
       sourceBox()
     ];
   }
-  var secret = () => sessionStorage.getItem("votery-admin") || "";
+  var secret = () => sessionStorage.getItem(ADMIN_KEY) || "";
   async function admin(path, body, msgId = "chair") {
     const res = await api(`/admin/${path}`, body, secret());
-    if (res.error === "unauthorized") sessionStorage.removeItem("votery-admin");
+    if (res.error === "unauthorized") sessionStorage.removeItem(ADMIN_KEY);
     setMsg(msgId, res.error ? errText(res.error) : null);
     return res;
   }
@@ -7229,7 +7242,7 @@ npm ci && npm run verify`),
           G2.form.secret = e.target.value;
         } }),
         h2("button", { class: "primary", id: "chair-login", onclick: () => act(async () => {
-          sessionStorage.setItem("votery-admin", G2.form.secret || "");
+          sessionStorage.setItem(ADMIN_KEY, G2.form.secret || "");
           G2.form.secret = "";
           await admin("ping", {}, "login");
         }) }, "Kirjaudu"),
@@ -7396,7 +7409,7 @@ npm ci && npm run verify`),
       confirmButton("secret-set", "Vaihda hallintasalasana", "Vahvista: vaihda salasana", () => act(async () => {
         const res = await admin("secret", { secret: f2.secret }, "secret");
         if (!res.ok) return;
-        sessionStorage.setItem("votery-admin", f2.secret);
+        sessionStorage.setItem(ADMIN_KEY, f2.secret);
         f2.secret = "";
         setMsg("secret", "Hallintasalasana on vaihdettu.", "ok");
       }), "primary"),
@@ -7415,8 +7428,53 @@ npm ci && npm run verify`),
         G2.form = { chairOpen: true, manage: true };
         setMsg("newel", `Uusi kokous ${res.election} on aloitettu. Ääntenlaskijat valitsevat roolinsa ja koodit luodaan uudelleen.`, "ok");
       })),
-      message("newel")
+      message("newel"),
+      SPACE ? null : spacesBox()
     );
+  }
+  function spacesBox() {
+    const f2 = G2.form.space ||= { name: "" };
+    const link = (name) => `${PAGE || location.origin + location.pathname}?${name}`;
+    const made = G2.form.spaceMade;
+    return [
+      h2("h3", {}, "Kokeilutilat"),
+      h2("p", { class: "muted" }, "Kokeilutila on erillinen kokous omalla osoitteellaan ja omalla hallintasalasanallaan. Se ei näe tätä kokousta eikä vaikuta siihen."),
+      G2.st.spaces.length ? h2("table", { id: "spaces" }, G2.st.spaces.map((name) => h2(
+        "tr",
+        { "data-space": name },
+        h2("td", {}, h2("a", { href: link(name) }, link(name))),
+        h2("td", {}, confirmButton(`space-del-${name}`, "Poista", `Vahvista: poista tila ${name}`, () => act(async () => {
+          const res = await admin("space-delete", { name }, "space");
+          if (res.ok) {
+            G2.form.spaceMade = null;
+            setMsg("space", `Tila ${name} on poistettu.`, "ok");
+          }
+        })))
+      ))) : null,
+      h2("label", { for: "space-name" }, "Uuden tilan nimi (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti"),
+      h2(
+        "div",
+        { class: "row" },
+        h2("input", { id: "space-name", type: "text", value: f2.name, oninput: (e) => {
+          f2.name = e.target.value = e.target.value.toLowerCase();
+        }, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "31" }),
+        h2("button", { class: "ghost", id: "space-create", disabled: G2.busy, onclick: () => act(async () => {
+          const res = await admin("space", { name: f2.name.trim() }, "space");
+          if (!res.ok) return;
+          G2.form.spaceMade = { name: res.space, secret: res.secret };
+          f2.name = "";
+        }) }, "Luo tila")
+      ),
+      message("space"),
+      made ? h2(
+        "div",
+        { class: "note ok", id: "space-made" },
+        h2("h3", {}, `Tila ${made.name} on luotu`),
+        h2("p", {}, "Osoite: ", h2("span", { class: "words", id: "space-link" }, link(made.name))),
+        h2("p", {}, "Hallintasalasana: ", h2("span", { class: "words", id: "space-secret" }, made.secret)),
+        h2("p", { class: "muted" }, "Anna nämä tilan käyttäjälle. Salasana näytetään vain nyt; käyttäjä voi vaihtaa sen omakseen tilan Hallinnasta.")
+      ) : null
+    ];
   }
   function tellerView() {
     const st2 = G2.st;
@@ -7507,7 +7565,7 @@ npm ci && npm run verify`),
   }
   var kioskQueue = (n2) => (load("kiosk") || {})[n2] || { items: [], sent: 0, lost: 0 };
   var kioskSave = (n2, q2) => save("kiosk", { ...load("kiosk") || {}, [n2]: q2 });
-  var kioskKey = (n2) => `kiosk:${G2.st.election}:${n2}`;
+  var kioskKey = (n2) => `kiosk:${SCOPE}${G2.st.election}:${n2}`;
   var rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
   async function kioskDrop(n2) {
     await idb("readwrite", (s2) => s2.delete(kioskKey(n2)));
@@ -7693,7 +7751,7 @@ npm ci && npm run verify`),
         } }),
         message("codes"),
         h2("button", { class: "primary", id: "codes-login", onclick: () => act(async () => {
-          sessionStorage.setItem("votery-admin", G2.form.secret || "");
+          sessionStorage.setItem(ADMIN_KEY, G2.form.secret || "");
           G2.form.secret = "";
           await admin("ping", {}, "codes");
         }) }, "Kirjaudu")
@@ -7787,7 +7845,7 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
       made.length ? h2("section", { class: "card", id: "codes-out" }, list(0, "Tavalliset"), list(1, "Rajoitetut")) : null
     ];
   }
-  var VIEWS = { "": ["Äänestys", voterView], kokous: ["Kokous", meetingView], laskija: ["Ääntenlaskija", tellerView], koodit: ["Luo koodit", codesView], tarkastus: ["Tarkastus", auditorView], yhteislaite: ["Yhteislaite", kioskView, true] };
+  var VIEWS = { koodit: ["Luo koodit", codesView], laskija: ["Ääntenlaskija", tellerView], kokous: ["Kokous", meetingView], "": ["Äänestys", voterView], tarkastus: ["Tarkastus", auditorView], yhteislaite: ["Yhteislaite", kioskView, true] };
   var root = document.getElementById("app");
   function render(fromPoll) {
     const a2 = document.activeElement;
@@ -7800,9 +7858,15 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
     const focus = a2 && a2.id ? { id: a2.id, start: a2.selectionStart, end: a2.selectionEnd } : null;
     const v2 = VIEWS[route()] ? route() : "";
     document.body.dataset.view = v2 || "aanestys";
-    const body = !G2.st ? h2("section", { class: "card" }, h2("p", {}, G2.offline ? "Palvelimeen ei saada yhteyttä." : "Ladataan…")) : VIEWS[v2][1]();
+    const body = G2.noSpace ? h2("section", { class: "card", id: "no-space" }, h2("h2", {}, "Tilaa ei ole"), h2("p", {}, `Kokeilutilaa ”${SPACE}” ei ole perustettu tai se on poistettu. Tarkista osoite.`), h2("a", { class: "button ghost", href: location.pathname }, "Varsinaiseen kokoukseen")) : !G2.st ? h2("section", { class: "card" }, h2("p", {}, G2.offline ? "Palvelimeen ei saada yhteyttä." : "Ladataan…")) : VIEWS[v2][1]();
     root.replaceChildren(...[
-      h2("header", {}, h2("h1", {}, "Votery"), h2("span", { class: "muted" }, VIEWS[v2][0], G2.st ? ` · ${G2.st.election}` : "")),
+      h2(
+        "header",
+        {},
+        h2("h1", {}, h2("a", { href: `https://github.com/${REPO}#readme`, target: "_blank", rel: "noopener", title: "Lähdekoodi ja mallin kuvaus GitHubissa" }, "Votery")),
+        h2("span", { class: "muted" }, h2("a", { href: `#/${v2}` }, VIEWS[v2][0]), G2.st ? [" · ", h2("a", { href: "#/kokous", id: "head-election" }, G2.st.election)] : null),
+        SPACE ? h2("span", { class: "tag space", id: "space-tag" }, `Kokeilutila ${SPACE}`) : null
+      ),
       G2.offline && G2.st ? h2("p", { class: "note error" }, "Yhteys palvelimeen katkesi. Yritetään uudelleen…") : null,
       h2("main", {}, body),
       h2("footer", {}, Object.entries(VIEWS).filter(([, x2]) => !x2[2]).map(([k2, [label]]) => h2("a", { href: `#/${k2}`, class: k2 === v2 ? "on" : "" }, label)))

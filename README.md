@@ -18,6 +18,98 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 | Lipun allekirjoitus | WebCrypto ECDSA P-256, yksityinen avain ei vietävissä |
 | Tiivisteet | WebCrypto SHA-256 |
 
+## Malli vaihe vaiheelta
+
+Sama asia selkokielellä, ilman kryptografian sanastoa. (Kokouksessa esitettävän
+diaesityksen sisältö.)
+
+### Neljä lupausta
+
+| Lupaus | Mitä se tarkoittaa |
+|---|---|
+| Yksi koodi, yksi ääni | Vain äänioikeutetut äänestävät, kukin kerran. |
+| Vaalisalaisuus | Kukaan ei saa selville, kuka äänesti mitä. |
+| Ei välituloksia | Tulosta ei näe kukaan ennen kuin äänestys on suljettu. |
+| Jokainen voi tarkistaa | Kuka tahansa voi laskea tuloksen itse. |
+
+### Sama kuin paperilla
+
+| Paperiäänestys | Tämä malli |
+|---|---|
+| Virkailija merkitsee nimesi ääniluetteloon | Koodisi merkitään käytetyksi |
+| Saat leimatun äänestyslipun | Saat leimatun lipun puhelimeesi |
+| Lipussa ei ole nimeäsi | Lipussa ei ole koodiasi |
+| Pudotat lipun uurnaan | Lähetät äänen lukittuna |
+| Uurna avataan vasta lopuksi | Lukot avataan vasta sulkemisen jälkeen |
+| Ääntenlaskijat laskevat | Kuka tahansa voi laskea |
+
+### Kuusi vaihetta äänestäjän silmin
+
+1. **Saat koodin.** Neljä sanaa, esimerkiksi `pihka-sammal-kaste-nuotio`. Kokoustilassa
+   nostat lapun kulhosta, Zoomissa saat koodin yksityisviestinä. Koodi todistaa vain,
+   että saat äänestää, ja kelpaa kerran kierrosta kohti.
+2. **Haet lipun.** Puhelimesi tekee lipun ja sulkee sen kuoreen. Kuori ja koodi lähtevät
+   palvelimelle, joka leimaa kuoren: leima painuu kuoren läpi lippuun. Puhelin avaa
+   kuoren, ja sinulla on leimattu lippu, jota palvelin ei ole koskaan nähnyt. Palvelin
+   tietää, että koodi käytettiin, mutta ei sitä, mikä lippu sillä saatiin.
+3. **Äänestät lipulla, et koodilla.** Puhelin lukitsee äänen kahdella lukolla
+   (ääntenlaskijan A ja ääntenlaskijan B) ja lähettää lukitun äänen ja lipun. Koodia ei
+   lähetetä. Palvelin näkee lipun ja lukitun paketin: ei koodia, ei nimeä, ei ääntä.
+4. **Äänestys suljetaan.** Sen jälkeen palvelin ei ota vastaan ääniä eikä leimaa lippuja.
+5. **Tulos lasketaan.** Vasta nyt A ja B avaavat lukkonsa kaikkien nähden. Kumpikaan ei
+   olisi voinut avata ääniä yksin. Kukaan ei näe yhtään ääntä ennen kuin viimeinenkin
+   on annettu.
+6. **Tarkistat äänesi.** Näet oman äänesi ja kolmen sanan lipputunnisteesi omalta
+   laitteeltasi, ja saman rivin kokouksen heijastetusta listasta.
+
+### Kaksi listaa, joiden välillä ei ole yhteyttä
+
+| Lista 1: käytetyt koodit | | Lista 2: liput ja äänet | |
+|---|---|---|---|
+| `routa lumme säde` | | `kaarna tuuli lautta` | Ehdokas A |
+| `usva kanto helmi` | | `pihka laine kuura` | Ehdokas B |
+| `virta nokka tähti` | | `sammal kivi usva` | Tyhjä |
+
+Lista 1 kertoo, että koodi on käytetty. Lista 2 kertoo, mitä äänestettiin. Sinä löydät
+oman koodisi tarkisteen listalta 1 ja oman lippusi listalta 2. Kukaan muu ei tiedä,
+mitkä kaksi riviä kuuluvat yhteen. (Esimerkin sanat ovat keksittyjä.)
+
+### Kuka näkee mitä
+
+| Kuka | Kuka sai minkä koodin | Mikä koodi käytettiin | Mitä äänet ovat | Kuka äänesti mitä |
+|---|---|---|---|---|
+| Koodien jakaja | Kyllä (Zoomissa) | Kyllä | Lopuksi | Ei |
+| Palvelimen ylläpitäjä | Ei | Kyllä | Lopuksi | Ei |
+| Ääntenlaskijat A ja B | Ei | Kyllä | Lopuksi | Ei |
+| Kuka tahansa jäsen | Ei | Kyllä | Lopuksi | Ei |
+
+Viimeinen sarake on kaikilla Ei. Se on koko mallin tarkoitus.
+
+### Et voi todistaa ääntäsi kenellekään
+
+Tiedät itse, mikä rivi on sinun. Puhelin kuitenkin hävittää lipun avaimen heti äänen
+lähdettyä, ja kuka tahansa voi väittää mitä tahansa riviä omakseen. Siksi äänen
+ostaminen ei kannata: ostaja ei voi tarkistaa, mitä sai. Rajat: joku voi katsoa
+vierestä, kun äänestät, ja muokatulla selaimella avaimen voi kopioida talteen ennen
+äänestystä.
+
+### Palvelimeen ei tarvitse luottaa
+
+Salaisuus syntyy todennetulla sivulla äänestäjän selaimessa. Tulos lasketaan julkisesta
+aineistosta. Palvelin vain välittää. Sivu on yksi tiedosto tässä repossa, ja Tarkastus-
+näkymä vertaa selaimessa pyörivää sivua siihen (ks. [Tiivistevertailu](#tiivistevertailu)).
+
+### Mikä voi mennä pieleen
+
+| Mitä voi tapahtua | Mitä siitä seuraa |
+|---|---|
+| Joku käyttää koodisi ennen sinua | Saat ilmoituksen, hälytät, kierros uusitaan |
+| Ääntenlaskija hukkaa avaimensa | Ääniä ei saa auki, kierros uusitaan |
+| Suljet sivun tai vaihdat selainta lipun haun jälkeen | Lippu katoaa ja äänesi jää antamatta |
+| Joku katsoo vierestä, kun äänestät | Vaalisalaisuus ei päde häneen nähden |
+| Ylläpitäjä seuraa verkkoliikennettä | Vaikeaa: kaksi vaihetta, viive, ei lokeja |
+| Koodissa on vika | Siksi kenraaliharjoitus, testit ja varasuunnitelma |
+
 ## Näkymät
 
 | Osoite | Kenelle |
@@ -28,6 +120,15 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 | `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja lukon avaaminen |
 | `…/votery/#/yhteislaite` | Kokoustilan yhteinen laite kännykättömille: yksi käynti lipunhaun aikana |
 | `…/votery/#/koodit` | Koodien jakaja: koodien luonti ja tulostus (ei heijasteta) |
+
+### Kokeilutilat
+
+Varsinaisen kokouksen Hallinnasta (Salasana ja uusi kokous → Kokeilutilat) voi perustaa
+erillisiä tiloja kokeiluun. Tila valitaan osoitteen kysymysmerkkiosalla, esimerkiksi
+`…/votery/?kosti` ja `…/votery/?kosti#/kokous`. Jokaisella tilalla on oma Durable
+Object eli oma tietokanta, oma hallintasalasana, omat koodit, laskijat ja kierrokset.
+Sivu on kaikille tiloille sama tiedosto. Selaimen tallenteet ovat tilakohtaisia.
+Ylläpitäjän varasalasana (`ADMIN_SECRET`) kelpaa jokaisessa tilassa.
 
 ## Protokolla
 

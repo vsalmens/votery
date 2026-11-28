@@ -19,7 +19,9 @@ import { codeAuth, codeCheck, randomCode, wordsOfNum } from '../src/shared/util.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, fallback) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback);
 const config = JSON.parse(readFileSync(`${root}config.json`, 'utf8'));
-const api = arg('--api', config.api).replace(/\/$/, '');
+// Kokeilutilan koodit: --space <nimi>
+const space = arg('--space', '');
+const api = arg('--api', config.api).replace(/\/$/, '') + (space ? `/s/${space}` : '');
 const counts = [parseInt(arg('--regular', '0'), 10), parseInt(arg('--restricted', '0'), 10)];
 if (!counts.every((n) => n >= 0) || counts[0] + counts[1] < 1) {
   console.error('Käyttö: npm run codes -- --regular <määrä> --restricted <määrä>');
@@ -64,7 +66,7 @@ mkdirSync(dir, { recursive: true });
 const names = ['TAVALLISET', 'RAJOITETUT'];
 const text = [0, 1].map((k) => `${names[k]} (${counts[k]})\n${codes.filter((c) => c.kind === k).map((c) => c.code).join('\n')}`).join('\n\n');
 const slip = (c) => `<div class="slip"><div class="kind">${c.kind ? 'Rajoitettu koodi' : 'Äänestyskoodi'} · ${state.election}</div>
-<div class="code">${c.code.replace(/-/g, '-<wbr>')}</div><div class="url">${config.page || ''}</div>
+<div class="code">${c.code.replace(/-/g, '-<wbr>')}</div><div class="url">${(config.page || '') + (space ? `?${space}` : '')}</div>
 <div class="chk">tarkiste: ${wordsOfNum(c.chk, list).join(' ')}</div></div>`;
 const html = `<!doctype html><html lang="fi"><meta charset="utf-8"><title>Koodit ${state.election}</title><style>
 body{font:12pt system-ui,sans-serif;margin:8mm}h1{font-size:14pt;break-before:page}h1:first-of-type{break-before:auto}

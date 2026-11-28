@@ -379,3 +379,50 @@ test('uusi kokous sivulta: tyhjentää kaiken ja säilyttää hallintasalasanan'
   for (const t of ['votes', 'used', 'codes']) assert.equal(db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c, 0);
   db.close();
 });
+
+test('kokeilutilat: oma kanta ja salasana, ei pääsyä ilman perustamista', async () => {
+  const main = await s.state();
+  // Arvattu osoite ei luo tilaa.
+  assert.equal((await s.call('/s/kosti/state')).error, 'no_space');
+  assert.equal((await s.call('/s/Iso!/state')).error, 'no_space');
+  // Tilan perustaa vain varsinaisen kokouksen hallinta.
+  assert.equal((await s.call('/admin/space', { name: 'kosti' })).status, 401);
+  assert.equal((await s.admin('space', { name: 'Ei Käy' })).error, 'bad_name');
+  const made = await s.admin('space', { name: 'kosti' });
+  assert.equal(made.ok, true);
+  assert.match(made.secret, /^[a-z0-9-]{16,}$/);
+  assert.equal((await s.admin('space', { name: 'kosti' })).error, 'space_exists');
+  assert.deepEqual((await s.state()).spaces, ['kosti']);
+  // Tila on erillinen kokous: oma suola, tyhjät koodit, oma salasana.
+  const sub = await s.call('/s/kosti/state');
+  assert.equal(sub.election, 'kosti');
+  assert.notEqual(sub.salt, main.salt);
+  assert.deepEqual(sub.spaces, []);
+  assert.equal((await s.call('/s/kosti/admin/ping', {}, made.secret)).ok, true);
+  assert.equal((await s.call('/admin/ping', {}, made.secret)).status, 401, 'tilan salasana ei kelpaa varsinaisessa kokouksessa');
+  // Tilassa tehty ei näy varsinaisessa kokouksessa.
+  assert.equal((await s.call('/s/kosti/admin/new-election', { name: 'koe-kaksi', rounds: 3 }, made.secret)).ok, true);
+  assert.equal((await s.call('/s/kosti/state')).rounds.length, 3);
+  const still = await s.state();
+  assert.equal(still.election, main.election);
+  assert.equal(still.rounds.length, main.rounds.length);
+  // Tilasta ei voi perustaa tiloja, eikä sisäisiä reittejä tai otsakkeita voi käyttää ulkoa.
+  assert.equal((await s.call('/s/kosti/admin/space', { name: 'toinen' }, made.secret)).error, 'main_only');
+  assert.equal((await s.call('/internal/delete', {})).status, 404);
+  assert.equal((await s.call('/s/kosti/internal/delete', {})).status, 404);
+  const spoof = await fetch(`${s.url}/internal/create`, { method: 'POST', headers: { 'X-Votery-Internal': '1', 'X-Votery-Space': 'x1' }, body: '{"name":"x1","hash":"x"}' });
+  assert.equal(spoof.status, 404);
+  const spoof2 = await fetch(`${s.url}/state`, { headers: { 'X-Votery-Internal': '1', 'X-Votery-Space': 'kosti' } });
+  assert.equal((await spoof2.json()).election, main.election, 'ulkoa annettu tilaotsake ei vaikuta');
+  // Uusi kokous varsinaisessa tilassa ei hävitä tilaluetteloa.
+  assert.equal((await s.admin('new-election', { name: 'tilojen-jalkeen', rounds: 2 })).ok, true);
+  assert.deepEqual((await s.state()).spaces, ['kosti']);
+  // Poisto hävittää tilan tiedot, ja saman nimen voi perustaa uudelleen tyhjänä.
+  assert.equal((await s.admin('space-delete', { name: 'kosti' })).ok, true);
+  assert.equal((await s.call('/s/kosti/state')).error, 'no_space');
+  assert.deepEqual((await s.state()).spaces, []);
+  const again = await s.admin('space', { name: 'kosti' });
+  assert.equal(again.ok, true);
+  assert.equal((await s.call('/s/kosti/state')).rounds[0].phase, 'new');
+  assert.equal((await s.call('/s/kosti/admin/ping', {}, made.secret)).status, 401);
+});

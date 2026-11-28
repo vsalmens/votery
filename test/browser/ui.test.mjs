@@ -127,7 +127,10 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
       const words = codes[i].code.split('-');
       // Koodin voi kirjoittaa isoilla kirjaimilla ja välilyönneillä; viimeinen sana täydennetään ehdotuksesta.
       await p.fill('#code', `${words[0].toUpperCase()} ${words[1]} ${words[2]} ${words[3].slice(0, -1)}`);
-      await p.locator('.sugg .chip', { hasText: new RegExp(`^${words[3]}$`) }).click();
+      // Ehdotuksia näytetään enintään kahdeksan: jos sana ei ole joukossa, se kirjoitetaan loppuun.
+      const chip = p.locator('.sugg .chip', { hasText: new RegExp(`^${words[3]}$`) });
+      if (await chip.count()) await chip.click();
+      else await p.fill('#code', `${words[0]} ${words[1]} ${words[2]} ${words[3]}`);
       assert.equal(await p.inputValue('#code'), `${words[0]} ${words[1]} ${words[2]} ${words[3]}`);
       await p.click('#save-code');
       await p.waitForSelector('#get-ticket');
@@ -459,5 +462,41 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     // Puheenjohtaja pysyy kirjautuneena uudella salaisuudella, ja äänestäjän sivu palaa alkuun.
     assert.equal((await s.call('/admin/ping', {}, fresh)).ok, true);
     await pages.voter0.waitForSelector('#code');
+  });
+
+  await t.test('kokeilutila: luonti Hallinnasta, oma osoite, oma salasana ja omat tallenteet', async () => {
+    await chair.fill('#space-name', 'kosti');
+    await chair.click('#space-create');
+    await chair.waitForSelector('#space-made');
+    const secret = (await chair.textContent('#space-secret')).trim();
+    assert.match(await chair.textContent('#space-link'), /\?kosti$/);
+    await chair.waitForSelector('#spaces tr[data-space="kosti"]');
+    // Tilan sivu: merkintä yläpalkissa, oma kokous, kirjautuminen tilan salasanalla.
+    const p = await open('space', '?kosti#/kokous', false);
+    await p.waitForSelector('#space-tag');
+    assert.match(await p.textContent('header'), /Kokeilutila kosti/);
+    assert.match(await p.textContent('header'), /kosti/);
+    await p.click('#chair-open');
+    await p.fill('#chair-secret', secret);
+    await p.click('#chair-login');
+    await p.waitForSelector('#q');
+    assert.equal(await p.locator('#space-name').count(), 0, 'tilasta ei perusteta tiloja');
+    // Tilan laskijat ovat omansa: varsinaisen kokouksen laskijoista ei näy mitään.
+    assert.match(await p.textContent('#chair'), /Ääntenlaskija A ei ole vielä valinnut rooliaan/);
+    assert.equal((await s.call('/s/kosti/state')).election, 'kosti');
+    assert.equal((await s.call('/s/kosti/admin/ping', {}, secret)).ok, true);
+    // Selaimen tallenteet ovat tilakohtaisia.
+    assert.equal(await p.evaluate(() => sessionStorage.getItem('votery-admin:kosti') !== null && sessionStorage.getItem('votery-admin') === null), true);
+    // Alapalkin linkit pysyvät tilassa.
+    await p.click('footer a[href="#/tarkastus"]');
+    assert.match(p.url(), /\?kosti#\/tarkastus$/);
+    // Tuntematon tila kertoo sen selvästi.
+    const none = await open('nospace', '?eiole', true);
+    await none.waitForSelector('#no-space');
+    // Poisto Hallinnasta.
+    await chair.click('#space-del-kosti');
+    await chair.click('#space-del-kosti-yes');
+    await chair.waitForSelector('#msg-space.ok');
+    assert.equal((await s.call('/s/kosti/state')).error, 'no_space');
   });
 });
