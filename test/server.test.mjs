@@ -228,6 +228,16 @@ test('hylkäykset', async (t) => {
     }
   });
 
+  await t.test('laskentakomento vaatii molemmat avaimet ja näyttää tuloksen kaikille', async () => {
+    assert.equal((await s.admin('count', { round: n })).error, 'phase');
+    assert.equal((await s.round(n)).shown, false);
+    assert.equal((await s.call('/teller/release', { round: n, slot: 'B', priv: keys.B[n - 1].priv })).ok, true);
+    assert.equal((await s.call('/admin/count', { round: n })).status, 401);
+    assert.equal((await s.admin('count', { round: n })).ok, true);
+    assert.equal((await s.round(n)).shown, true);
+    assert.equal((await s.round(1)).shown, false);
+  });
+
   await t.test('kelvottomat äänet lasketaan hylätyiksi', async () => {
     assert.equal((await s.call('/teller/release', { round: n, slot: 'B', priv: keys.B[n - 1].priv })).ok, true);
     const result = await P.tally(await s.round(n), (await s.board(n)).votes);

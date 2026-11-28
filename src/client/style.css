@@ -83,3 +83,15 @@ footer a.on { color: var(--ink); font-weight: 600; }
   body[data-view="kokous"] .options { font-size: 1.4rem; }
   body[data-view="kokous"] #chair { font-size: 17px; max-width: 34rem; }
 }
+body[data-view="koodit"] #app { max-width: 48rem; }
+.slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.slip { border: 1px dashed var(--muted); padding: 0.8rem; break-inside: avoid; }
+.slip .code { font-size: 1.15rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
+@media print {
+  body { background: #fff; color: #000; }
+  header, footer, .noprint { display: none !important; }
+  #app { max-width: none !important; padding: 0; }
+  .card { border: none; padding: 0; margin: 0; }
+  .codesheet + .codesheet { break-before: page; }
+  .slips { grid-template-columns: 1fr 1fr; }
+}

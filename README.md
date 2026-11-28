@@ -26,7 +26,8 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 | `…/votery/#/taulu` | Tulostaulu: tulos, lukumäärät, kaikki äänet tunnisteen mukaan |
 | `…/votery/#/tarkastaja` | Tarkastaja: käytettyjen koodien tarkisteet ja haku |
 | `…/votery/#/kokous` | Heijastettava yhteinen näkymä ja puheenjohtajan komennot |
-| `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja luovutus |
+| `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja lukon avaaminen |
+| `…/votery/#/koodit` | Koodien jakaja: koodien luonti ja tulostus (ei heijasteta) |
 
 ## Protokolla
 
@@ -48,9 +49,10 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
    lipun yksityisen avaimen.
 4. **Sulkeminen.** Kierros lukitaan pysyvästi, palvelin hylkää kirjoitukset ja
    poistaa kierroksen RSA-yksityisavaimen.
-5. **Laskenta.** Laskijat luovuttavat kierroksen avaimet: painikkeella omalta
-   laitteeltaan tai lukemalla kahdeksan sanaa ääneen, jolloin puheenjohtaja kirjoittaa
-   ne. Luovutus onnistuu vain suljetulla kierroksella. Taulu purkaa ja laskee äänet
+5. **Laskenta.** Laskijat avaavat lukkonsa eli julkaisevat kierroksen yksityisen
+   avaimensa: painikkeella omalta laitteeltaan tai lukemalla kahdeksan sanaa ääneen,
+   jolloin puheenjohtaja kirjoittaa ne. Tämä onnistuu vain suljetulla kierroksella.
+   Puheenjohtajan laskentakomento tuo tuloksen näkyviin kaikille yhtä aikaa. Taulu purkaa ja laskee äänet
    selaimessa, ja kuka tahansa voi toistaa laskennan.
 6. **Tarkistus.** Äänestäjä näkee oman rivinsä korostettuna ja sen, että hänen
    koodinsa on kierroksen käytettyjen listalla.
@@ -158,9 +160,10 @@ komentoriviltä: `npx wrangler deployments list`.
    tietokanta) ja `ROUNDS` (esiluotujen kierrosten määrä, oletus 20).
 3. **Sivu.** `config.json`: Workerin osoite. Aja `npm run build` ja commitoi
    `index.html`. GitHub Pages julkaisee haaran `main` juuresta; `.nojekyll` on repossa.
-4. **Koodit kokouksen alussa:**
+4. **Koodit kokouksen alussa:** näkymässä `#/koodit` annetaan määrät ja luodaan
+   koodit selaimessa. Sama komentoriviltä:
    `VOTERY_ADMIN=… npm run codes -- --regular 40 --restricted 5`
-   Skriptin voi ajaa uudelleen, jos koodeja tarvitaan lisää.
+   Koodeja voi luoda lisää milloin tahansa.
 
 Sivu kysyy tilaa palvelimelta 2–5 sekunnin välein. Cloudflaren ilmaistilin raja on
 100 000 pyyntöä päivässä, mikä riittää noin 40 osallistujan kolmen tunnin kokoukseen.

@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer, addCodes, ADMIN } from '../harness.mjs';
+import { startServer, addCodes, getTicket, ADMIN } from '../harness.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 let s, web, base, browser, codes;
@@ -209,6 +209,10 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     await chair.waitForSelector('#lock-B.open');
     await b.waitForSelector('#released-1');
     assert.equal(await chair.locator('#result').count(), 0, 'tulos näytetään vasta puheenjohtajan komennosta');
+    // Tulos ei näy äänestäjälle ennen puheenjohtajan laskentakomentoa, vaikka lukot on avattu.
+    await pages.voter1.waitForFunction(() => /puheenjohtaja laskee tuloksen/.test(document.body.innerText), null, { timeout: 15000 });
+    assert.equal(await pages.voter1.locator('#result').count(), 0);
+    assert.equal((await s.round(1)).shown, false);
     await chair.click('#count');
     await chair.waitForSelector('#result');
     assert.equal(await chair.textContent('#res-cast'), '2');
@@ -246,6 +250,34 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   if (process.env.SHOTS) {
     for (const [name, page] of Object.entries(pages)) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`), fullPage: true });
   }
+
+  await t.test('koodien luonti selaimessa: määrät annetaan kokouksessa, lajit erikseen', async () => {
+    const before = (await s.state()).codes;
+    const p = await open('codes', '#/koodit', false);
+    await p.fill('#codes-secret', ADMIN);
+    await p.click('#codes-login');
+    await p.fill('#n-regular', '4');
+    await p.fill('#n-restricted', '2');
+    await p.click('#make-codes');
+    await p.waitForSelector('#codes-out');
+    assert.equal(await p.locator('.codesheet[data-kind="0"] .slip').count(), 4);
+    assert.equal(await p.locator('.codesheet[data-kind="1"] .slip').count(), 2);
+    const now = (await s.state()).codes;
+    assert.deepEqual(now, { regular: before.regular + 4, restricted: before.restricted + 2 });
+    // Määrää voi kasvattaa myöhemmin; aiemmat koodit pysyvät.
+    await p.fill('#n-regular', '1');
+    await p.click('#make-codes');
+    await p.waitForFunction(() => document.querySelectorAll('.codesheet[data-kind="0"] .slip').length === 5);
+    assert.equal((await s.state()).codes.regular, before.regular + 5);
+    // Luotu koodi kelpaa lipunhakuun seuraavalla kierroksella.
+    const code = (await p.locator('.codesheet[data-kind="0"] .slip .code').first().textContent()).trim();
+    assert.match(code, /^[a-zäö]+(-[a-zäö]+){3}$/);
+    assert.equal((await s.admin('open', { round: 2, question: 'Toinen', options: ['Kyllä', 'Ei'], k: 1, restricted: false })).ok, true);
+    assert.ok((await getTicket(s, 2, code)).ticket);
+    assert.equal((await s.admin('close', { round: 2 })).ok, true);
+    const st = await storage(p);
+    assert.equal(JSON.stringify(st.local).includes(code), false, 'koodeja ei tallenneta selaimeen');
+  });
 
   await t.test('käyttöliittymässä ei näy heksaa eikä base64-tunnisteita', async () => {
     for (const name of ['chair', 'voter0', 'tellerA', 'auditor']) {

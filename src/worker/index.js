@@ -124,6 +124,7 @@ export class Election extends DurableObject {
         case '/admin/present': return json(this.present(body));
         case '/admin/start': return json(this.start(body));
         case '/admin/close': return json(this.close(body));
+        case '/admin/count': return json(this.count(body));
         default: fail(404, 'not_found');
       }
     } catch (e) {
@@ -166,7 +167,7 @@ export class Election extends DurableObject {
         n: r.n, phase: r.phase, restricted: !!r.restricted, content: r.content, chash: r.chash,
         present: r.present, bad: r.bad, rsaPub: r.rsa_pub ? JSON.parse(r.rsa_pub) : null,
         aPub: r.a_pub, bPub: r.b_pub, aPriv: r.a_priv, bPriv: r.b_priv,
-        tickets: tickets[r.n] || 0, votes: votes[r.n] || 0,
+        tickets: tickets[r.n] || 0, votes: votes[r.n] || 0, shown: this.meta(`shown_${r.n}`) === '1',
       })),
     };
   }
@@ -382,6 +383,16 @@ export class Election extends DurableObject {
     if (r.phase !== 'tickets' && r.phase !== 'voting') fail(409, 'phase');
     this.sql.exec(`UPDATE rounds SET phase = 'closed', rsa_priv = NULL WHERE n = ?`, n);
     this.keys.delete(`${n}:private`);
+    return { ok: true };
+  }
+
+  // Laskenta: tulos tulee näkyviin kaikille yhtä aikaa. Avaimet ovat tässä
+  // vaiheessa jo julkisia, joten komento ei paljasta mitään uutta; se vain
+  // kertoo sivuille, että tuloksen saa näyttää.
+  count({ round: n }) {
+    const r = this.round(n);
+    if (r.phase !== 'closed' || !r.a_priv || !r.b_priv) fail(409, 'phase');
+    this.setMeta(`shown_${n}`, '1');
     return { ok: true };
   }
 }

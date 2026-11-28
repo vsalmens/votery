@@ -19,8 +19,12 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
 6. Kumpikin lukee ääneen kolmen sanan tunnisteensa. Puheenjohtaja painaa **Vahvista**,
    jos yhteisen näkymän sanat ovat samat. Jos eivät, **Hylkää avaimet** ja uudestaan.
 7. Laskija ei saa tyhjentää selainta, käyttää yksityistä selausta eikä vaihtaa laitetta.
-8. **Koodit.** Kun äänioikeutettujen määrä tiedetään, koodien jakaja ajaa
-   `npm run codes -- --regular N --restricted M`, tulostaa laput ja leikkaa ne.
+8. **Koodit.** Kun äänioikeutettujen määrä tiedetään (viimeistään ensimmäisen
+   äänestyksen koittaessa), koodien jakaja avaa **omalla koneellaan** näkymän `#/koodit`,
+   kirjautuu hallintasalaisuudella, antaa tavallisten ja rajoitettujen koodien määrät ja
+   painaa **Luo koodit**. Näkymää ei saa heijastaa. Laput tulostetaan ja leikataan, tai
+   koodit kopioidaan tekstinä Zoomia varten. Koodeja voi luoda lisää milloin tahansa.
+   (Sama komentoriviltä: `npm run codes -- --regular N --restricted M`.)
    Paikalla olija nostaa lapun kulhosta. Zoom-osallistuja saa koodin yksityisviestinä,
    ei koskaan ryhmäkeskusteluun.
 9. Koodi, jolle voi tulla esteellisyys, otetaan **rajoitettujen** kulhosta. Lajia ei
@@ -39,11 +43,13 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
 14. **Avaa äänestys.** Lippuja ei voi enää hakea.
 15. Odota, kunnes äänimäärä on pysynyt paikallaan vähintään 30 sekuntia (äänet
     lähtevät 0–20 s viiveellä) ja vastaa haettuja lippuja. **Sulje kierros.**
-16. **Avainten luovutus.** Laskijat A ja B luovuttavat kierroksen avaimen: painikkeella
-    omalta laitteeltaan, tai juhlallisemmin painamalla **Näytä avainsanat** ja lukemalla
-    kahdeksan sanaa ääneen. Puheenjohtaja kirjoittaa sanat yhteiseen näkymään; väärä
+16. **Lukkojen avaaminen.** Äänet ovat kahden lukon takana, ja kummallakin laskijalla on
+    toisen avain. Laskijat A ja B avaavat kierroksen lukkonsa eli julkaisevat kierroksen
+    avaimensa: painikkeella **Avaa lukko** omalta laitteeltaan, tai juhlallisemmin
+    painamalla **Näytä avainsanat** ja lukemalla kahdeksan sanaa ääneen. Puheenjohtaja kirjoittaa sanat yhteiseen näkymään; väärä
     sana hylätään heti.
-17. **Laske tulos.** Näkymä näyttää vaihtoehdot äänimäärän mukaan, annetut äänet,
+17. **Laske tulos.** Tulos tulee samalla hetkellä näkyviin yhteiseen näkymään ja
+    kaikkien äänestäjien tulostaululle. Näkymä näyttää vaihtoehdot äänimäärän mukaan, annetut äänet,
     tyhjät ja hylätyt. Puheenjohtaja toteaa sääntöjen mukaan, saavutettiinko vaadittu
     enemmistö. Järjestelmä ei päätä sitä.
 18. **Tasatilanne** on merkitty tulokseen. Arvonta tehdään kokoustilassa, ei järjestelmässä.
