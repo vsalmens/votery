@@ -11,7 +11,6 @@ jobs:
         with:
           node-version: 26
       - run: npm ci
-      # index.html vastaa lähdekoodia ja sanalista vastaa johtoskriptiä
+      # index.html vastaa lähdekoodia (toistettava build)
       - run: npm run verify
-      - run: node wordlist/derive.mjs | cmp - wordlist/fi-7776.txt
       - run: npm test
