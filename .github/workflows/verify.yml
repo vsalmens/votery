@@ -1,0 +1,17 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      # index.html vastaa lähdekoodia ja sanalista vastaa johtoskriptiä
+      - run: npm run verify
+      - run: node wordlist/derive.mjs | cmp - wordlist/fi-7776.txt
+      - run: npm test

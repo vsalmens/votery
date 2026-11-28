@@ -1,0 +1,810 @@
+// Votery: yhden sivun käyttöliittymä. Näkymät valitaan osoitteen #-osalla.
+// Protokolla on tiedostossa protocol.js; tässä on vain näkymät ja laitteen tallennus.
+
+import WORDS_TXT from '../../wordlist/fi-7776.txt';
+import * as P from './protocol.js';
+import {
+  unb64, codeWords, codeString, codeCheck, num39, wordsOfNum, numOfWords, ticketNum, fingerprintOf,
+  CODE_WORDS, MAX_OPTIONS,
+} from '../shared/util.js';
+
+const API = __API__;
+const LIST = WORDS_TXT.trim().split('\n');
+const LISTSET = new Set(LIST);
+const SEND_DELAY_MS = 20000;
+
+const G = {
+  st: null, offline: false, content: {}, boards: {}, tallies: {}, form: {}, msg: {}, busy: false,
+  myChk: null, myChkFor: null, sending: false, dirty: false, snapshot: '',
+};
+
+// --- Apurit ----------------------------------------------------------------
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else if (k === 'style') Object.assign(el.style, v); // CSP estää style-attribuutin, CSSOM on sallittu
+    else if (k === 'checked' || k === 'disabled') el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+
+const words3 = (n) => (n == null ? '–' : wordsOfNum(n, LIST).join(' '));
+const wordsEl = (n) => h('span', { class: 'words' }, words3(n));
+const hashWords = (b64hash) => words3(num39(unb64(b64hash)));
+
+async function api(path, body, secret) {
+  try {
+    const res = await fetch(API + path, body === undefined ? { cache: 'no-store' } : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(secret ? { Authorization: `Bearer ${secret}` } : {}) },
+      body: JSON.stringify(body),
+    });
+    return await res.json();
+  } catch {
+    return { error: 'network' };
+  }
+}
+
+const key = (name) => `votery:${G.st.election}:${name}`;
+const load = (name) => JSON.parse(localStorage.getItem(key(name)) || 'null');
+const save = (name, v) => (v == null ? localStorage.removeItem(key(name)) : localStorage.setItem(key(name), JSON.stringify(v)));
+
+// Lipun yksityinen avain säilyy IndexedDB:ssä ei-vietävänä CryptoKey-oliona.
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('votery', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('keys', mode);
+      const rq = fn(tx.objectStore('keys'));
+      tx.oncomplete = () => { open.result.close(); resolve(rq.result); };
+      tx.onerror = () => { open.result.close(); reject(tx.error); };
+    };
+  });
+}
+const keyId = (n) => `${G.st.election}:${n}`;
+
+const ERRORS = {
+  network: 'Yhteys palvelimeen ei toimi. Yritä uudelleen.',
+  phase: 'Toiminto ei ole mahdollinen kierroksen tässä vaiheessa.',
+  unauthorized: 'Hallintasalaisuus on väärä.',
+  admin_not_configured: 'Palvelimelle ei ole asetettu hallintasalaisuutta.',
+  locked: 'Kierroksen sisältö on jo lukittu.',
+  round_active: 'Edellinen kierros on vielä kesken.',
+  tellers_not_ready: 'Ääntenlaskijoiden avaimia ei ole vielä luotu ja vahvistettu.',
+  bad_content: 'Tarkista kysymys, vaihtoehdot ja valintojen enimmäismäärä.',
+  fingerprint_mismatch: 'Avainten tunniste on muuttunut. Tarkista sanat uudelleen.',
+  teller_registered: 'Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.',
+  teller_confirmed: 'Tämän ääntenlaskijan avaimet on jo vahvistettu.',
+  wrong_key: 'Avain ei vastaa palvelimelle rekisteröityä avainta.',
+  bad_request: 'Virheellinen pyyntö.',
+  internal: 'Palvelimen virhe.',
+};
+const errText = (e) => ERRORS[e] || `Virhe: ${e}`;
+
+const PHASES = { new: 'Ei avattu', tickets: 'Lipunhaku', voting: 'Äänestys', closed: 'Suljettu' };
+
+const activeRound = () => G.st.rounds.find((r) => r.phase === 'tickets' || r.phase === 'voting');
+const lastClosed = () => [...G.st.rounds].reverse().find((r) => r.phase === 'closed');
+const counted = (r) => r.phase === 'closed' && r.aPriv && r.bPriv;
+const route = () => location.hash.replace(/^#\/?/, '').split('?')[0];
+
+// --- Tilan haku ------------------------------------------------------------
+
+async function refresh() {
+  const st = await api('/state');
+  if (st.error) G.offline = true;
+  else {
+    G.offline = false;
+    G.st = st;
+    await derive();
+    await precompute();
+  }
+  const snap = JSON.stringify([G.st, G.offline, G.content, G.boards, Object.keys(G.tallies), G.myChk, G.ticketNums, G.fp]);
+  if (snap !== G.snapshot) {
+    G.snapshot = snap;
+    render(true);
+  }
+}
+
+function neededBoards() {
+  const v = route();
+  const st = G.st;
+  if (v === 'tarkastaja') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
+  if (v === 'taulu') return [boardRound()?.n].filter(Boolean);
+  const r = activeRound() || lastClosed();
+  return r ? [r.n] : [];
+}
+
+async function derive() {
+  for (const r of G.st.rounds) {
+    if (r.content && !G.content[r.n]) {
+      try {
+        G.content[r.n] = await P.roundContent(r);
+      } catch (e) {
+        G.content[r.n] = { error: String(e.message || e) };
+      }
+    }
+  }
+  const code = load('code');
+  if (code && G.myChkFor !== code) {
+    G.myChk = await codeCheck(G.st.salt, code);
+    G.myChkFor = code;
+  }
+  if (!code) G.myChk = G.myChkFor = null;
+  for (const n of neededBoards()) {
+    const r = G.st.rounds[n - 1];
+    if (!(G.boards[n] && G.boards[n].phase === 'closed')) {
+      const b = await api(`/board?round=${n}`);
+      if (!b.error) G.boards[n] = b;
+    }
+    const b = G.boards[n];
+    if (counted(r) && b && b.votes && !G.tallies[n]) {
+      try {
+        G.tallies[n] = await P.tally(r, b.votes);
+      } catch (e) {
+        G.tallies[n] = { error: String(e.message || e) };
+      }
+    }
+  }
+}
+
+// --- Sanakenttä: pienet kirjaimet, väliviiva tai välilyönti, täydennys -----
+
+function wordField(id, count, placeholder) {
+  const sugg = h('div', { class: 'sugg' });
+  const input = h('input', {
+    id, type: 'text', class: 'wordinput', value: G.form[id] || '', placeholder,
+    autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done',
+  });
+  const update = () => {
+    const raw = input.value.toLowerCase();
+    if (raw !== input.value) input.value = raw;
+    G.form[id] = raw;
+    const parts = raw.split(/[^a-zåäö]+/);
+    const last = parts[parts.length - 1];
+    const done = parts.filter(Boolean).length - (last ? 1 : 0);
+    sugg.replaceChildren();
+    if (last && done < count && !(LISTSET.has(last) && LIST.filter((w) => w.startsWith(last)).length === 1)) {
+      for (const w of LIST.filter((x) => x.startsWith(last)).slice(0, 8)) {
+        sugg.append(h('button', { type: 'button', class: 'chip', onclick: () => {
+          const head = raw.slice(0, raw.length - last.length);
+          input.value = head + w + (done + 1 < count ? '-' : '');
+          update();
+          input.focus();
+        } }, w));
+      }
+      if (!sugg.children.length) sugg.append(h('span', { class: 'muted' }, 'Sanaa ei ole listalla'));
+    }
+  };
+  input.addEventListener('input', update);
+  update();
+  return h('div', { class: 'wordfield' }, input, sugg);
+}
+
+const fieldWords = (id) => codeWords(G.form[id] || '');
+const validWords = (id, count) => {
+  const w = fieldWords(id);
+  return w.length === count && w.every((x) => LISTSET.has(x)) ? w : null;
+};
+
+function confirmButton(id, label, confirmLabel, fn, cls = 'danger') {
+  if (G.form.confirm === id) {
+    return h('div', { class: 'row' },
+      h('button', { class: cls, id: `${id}-yes`, disabled: G.busy, onclick: async () => { G.form.confirm = null; await fn(); } }, confirmLabel),
+      h('button', { class: 'ghost', onclick: () => { G.form.confirm = null; render(); } }, 'Peruuta'));
+  }
+  return h('button', { class: cls, id, disabled: G.busy, onclick: () => { G.form.confirm = id; render(); } }, label);
+}
+
+async function act(fn) {
+  if (G.busy) return;
+  G.busy = true;
+  render();
+  try {
+    await fn();
+  } finally {
+    G.busy = false;
+    await refresh();
+    render();
+  }
+}
+
+const message = (id) => (G.msg[id] ? h('p', { class: `note ${G.msg[id].kind || 'error'}`, id: `msg-${id}` }, G.msg[id].text) : null);
+const setMsg = (id, text, kind) => { G.msg[id] = text ? { text, kind } : null; };
+
+// --- Yhteiset osat ---------------------------------------------------------
+
+function questionBox(r) {
+  const c = G.content[r.n];
+  if (!c) return null;
+  if (c.error) return h('p', { class: 'note error' }, `Kierroksen sisältöä ei voi varmentaa: ${c.error}`);
+  return h('div', { class: 'question' },
+    h('div', { class: 'muted' }, `Kierros ${r.n}`, r.restricted ? ' · rajoitettu' : ''),
+    h('h2', {}, c.question),
+    h('p', { class: 'muted' }, c.k === 1 ? 'Valitaan yksi.' : `Valitaan enintään ${c.k}.`, ' Tyhjä ääni on aina mahdollinen.'),
+    h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words', id: 'content-check' }, hashWords(r.chash))));
+}
+
+function countsBox(r, full) {
+  const item = (label, value, id) => h('div', { class: 'count' }, h('div', { class: 'num', id }, value ?? '–'), h('div', { class: 'muted' }, label));
+  return h('div', { class: 'counts' },
+    item('tavallisia koodeja jaettu', G.st.codes.regular),
+    item('rajoitettuja koodeja jaettu', G.st.codes.restricted),
+    item('äänioikeutettuja läsnä', r.present, 'count-present'),
+    item('lippuja haettu', r.tickets, 'count-tickets'),
+    item('ääniä vastaanotettu', r.votes, 'count-votes'),
+    full ? item('tuntemattomia koodiyrityksiä', r.bad) : null);
+}
+
+function resultBox(r) {
+  const t = G.tallies[r.n];
+  if (!t) return null;
+  if (t.error) return h('p', { class: 'note error' }, `Laskenta epäonnistui: ${t.error}`);
+  const max = Math.max(1, ...t.results.map((x) => x.count));
+  return h('div', { class: 'result', id: 'result' },
+    h('table', {},
+      t.results.map((x) => h('tr', { class: x.tie && x.count > 0 ? 'tie' : '' },
+        h('td', { class: 'opt' }, x.label, x.tie && x.count > 0 ? h('span', { class: 'tag' }, 'tasan') : null),
+        h('td', { class: 'bar' }, h('div', { style: { width: `${(100 * x.count) / max}%` } })),
+        h('td', { class: 'n' }, String(x.count))))),
+    h('div', { class: 'counts' },
+      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-cast' }, t.cast), h('div', { class: 'muted' }, 'annettuja ääniä (ilman tyhjiä ja hylättyjä)')),
+      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-blank' }, t.blank), h('div', { class: 'muted' }, 'tyhjiä')),
+      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-rejected' }, t.rejected), h('div', { class: 'muted' }, 'hylättyjä'))),
+    t.results.some((x) => x.tie && x.count > 0) ? h('p', { class: 'muted' }, 'Tasatilanteen arvonta tehdään kokoustilassa.') : null,
+    h('p', { class: 'muted' }, 'Järjestelmä ei päätä, saavutettiinko vaadittu enemmistö. Puheenjohtaja toteaa sen sääntöjen mukaan.'));
+}
+
+function locksBox(r) {
+  const lock = (slot, open) => h('div', { class: `lock ${open ? 'open' : ''}`, id: `lock-${slot}` },
+    h('div', { class: 'num' }, open ? 'Avattu' : 'Lukossa'), h('div', { class: 'muted' }, `Ääntenlaskijan ${slot} avain`));
+  return h('div', { class: 'counts' }, lock('A', !!r.aPriv), lock('B', !!r.bPriv));
+}
+
+function voteRows(r) {
+  const t = G.tallies[r.n];
+  const b = G.boards[r.n];
+  if (!t || t.error || !b) return null;
+  const mine = load(`r${r.n}`)?.ticketId;
+  return h('div', { class: 'rows' },
+    h('h3', {}, `Liput ja äänet (${t.rows.length})`),
+    h('table', { class: 'list' },
+      t.rows.map((row) => h('tr', { class: row.ticket === mine ? 'own' : '', id: row.ticket === mine ? 'own-row' : null },
+        h('td', { class: 'words' }, words3(row.num)),
+        h('td', {}, row.status === 'ok' ? row.choices.map((c) => t.content.options[c]).join(', ') : row.status === 'blank' ? 'tyhjä' : 'hylätty'),
+        h('td', { class: 'muted' }, row.ticket === mine ? 'oma lippusi' : '')))));
+}
+
+function myCodeStatus(r) {
+  const b = G.boards[r.n];
+  if (G.myChk == null || !b) return null;
+  const used = b.used.some((u) => u.chk === G.myChk);
+  return h('p', { class: `note ${used ? 'ok' : 'info'}`, id: 'code-status' },
+    used ? `Koodisi on merkitty käytetyksi kierroksella ${r.n}.` : `Koodiasi ei ole käytetty kierroksella ${r.n}.`);
+}
+
+// --- Äänestäjä -------------------------------------------------------------
+
+function codeEntry() {
+  return h('section', { class: 'card' },
+    h('h2', {}, 'Anna äänestyskoodisi'),
+    h('p', { class: 'muted' }, 'Neljä sanaa lapulta tai Zoom-yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti.'),
+    wordField('code', CODE_WORDS, 'sana-sana-sana-sana'),
+    message('code'),
+    h('button', { id: 'save-code', class: 'primary', onclick: () => {
+      const w = validWords('code', CODE_WORDS);
+      if (!w) {
+        setMsg('code', 'Koodissa pitää olla neljä listan sanaa. Tarkista kirjoitusasu.');
+        return render();
+      }
+      save('code', codeString(w));
+      G.form.code = '';
+      setMsg('code', null);
+      setMsg('ticket', null);
+      act(async () => {});
+    } }, 'Jatka'));
+}
+
+async function fetchTicket(r) {
+  const name = `r${r.n}`;
+  let rec = load(name) || {};
+  if (!rec.pending) {
+    const { privateKey, pending } = await P.prepareTicket(r);
+    await idb('readwrite', (s) => s.put(privateKey, keyId(r.n)));
+    rec = { pending, ticketId: pending.ticket };
+    save(name, rec); // tallennetaan ennen lähetystä, jotta katkennut pyyntö voidaan uusia
+  }
+  const res = await api('/ticket', { round: r.n, code: load('code'), blinded: rec.pending.blinded });
+  if (res.error) {
+    rec.error = res.error;
+    save(name, rec);
+    return;
+  }
+  try {
+    rec = { ticket: await P.finishTicket(r, rec.pending, res.blindSig), ticketId: rec.ticketId };
+  } catch {
+    rec.error = 'bad_blind_signature';
+  }
+  save(name, rec);
+}
+
+async function castVote(r, choices) {
+  const name = `r${r.n}`;
+  const rec = load(name);
+  const privateKey = await idb('readonly', (s) => s.get(keyId(r.n)));
+  if (!rec?.ticket || !privateKey) {
+    setMsg('vote', 'Lippua ei löydy tältä laitteelta. Ääntä ei voi antaa.');
+    return;
+  }
+  const rand = crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  rec.vote = await P.buildVote(r, rec.ticket, privateKey, choices);
+  rec.sendAt = Date.now() + Math.floor(rand * SEND_DELAY_MS);
+  save(name, rec);
+}
+
+// Lähettää odottavan äänen satunnaisen viiveen jälkeen. Pyynnössä ei ole koodia.
+async function pump() {
+  if (!G.st || G.sending) return;
+  for (const r of G.st.rounds) {
+    if (r.phase === 'new') continue;
+    const name = `r${r.n}`;
+    const rec = load(name);
+    if (!rec?.vote || rec.error === 'late' || Date.now() < rec.sendAt) continue;
+    G.sending = true;
+    try {
+      const res = await api('/vote', rec.vote);
+      if (res.ok) {
+        // Palvelin kuittasi: tuhotaan lipun yksityinen avain, säilytetään vain tunniste.
+        await idb('readwrite', (s) => s.delete(keyId(r.n)));
+        save(name, { ticketId: rec.ticketId, done: true });
+      } else if (res.error === 'network') {
+        rec.sendAt = Date.now() + 3000;
+        save(name, rec);
+      } else {
+        rec.error = res.error === 'phase' ? 'late' : res.error;
+        save(name, rec);
+      }
+    } finally {
+      G.sending = false;
+    }
+    render(true);
+  }
+}
+
+function ticketError(r, rec) {
+  const again = (label) => h('button', { class: 'ghost', onclick: () => { save(`r${r.n}`, rec.pending ? { pending: rec.pending, ticketId: rec.ticketId } : null); render(); } }, label);
+  const change = h('button', { class: 'ghost', id: 'change-code', onclick: () => { save('code', null); save(`r${r.n}`, rec.pending ? { pending: rec.pending, ticketId: rec.ticketId } : null); G.myChk = G.myChkFor = null; render(); } }, 'Kirjoita koodi uudelleen');
+  if (rec.error === 'code_used') {
+    return h('div', { class: 'note alarm', id: 'code-used' },
+      h('h3', {}, 'Koodisi on jo käytetty tällä kierroksella'),
+      h('p', {}, 'Et saanut lippua. Jos et itse hakenut lippua toisella laitteella, joku muu on käyttänyt koodiasi.'),
+      h('p', {}, h('strong', {}, 'Ilmoita tästä heti puheenjohtajalle'), ' (nosta käsi tai kirjoita Zoomin keskusteluun), ennen kuin äänestys suljetaan.'),
+      h('p', { class: 'muted' }, 'Koodisi tarkiste: ', wordsEl(G.myChk)));
+  }
+  if (rec.error === 'code_unknown') {
+    return h('div', { class: 'note error', id: 'code-unknown' }, h('p', {}, 'Koodia ei tunnisteta. Tarkista, että kirjoitit sen oikein.'), change);
+  }
+  if (rec.error === 'code_restricted') {
+    return h('div', { class: 'note info', id: 'code-restricted' }, h('p', {}, 'Tämä kierros on rajoitettu, eikä koodisi kelpaa siihen. Et osallistu tähän äänestykseen.'));
+  }
+  if (rec.error === 'late') return h('div', { class: 'note error' }, h('p', {}, 'Kierros suljettiin ennen kuin äänesi ehti perille. Ilmoita puheenjohtajalle.'));
+  return h('div', { class: 'note error' }, h('p', {}, rec.error === 'bad_blind_signature' ? 'Palvelimen allekirjoitus ei kelpaa. Ilmoita puheenjohtajalle.' : errText(rec.error)), again('Yritä uudelleen'));
+}
+
+function ballot(r) {
+  const c = G.content[r.n];
+  const f = (G.form.ballot = G.form.ballot && G.form.ballot.n === r.n ? G.form.ballot : { n: r.n, picks: [], blank: false, confirm: false });
+  const toggle = (i) => {
+    f.blank = false;
+    if (f.picks.includes(i)) f.picks = f.picks.filter((x) => x !== i);
+    else if (c.k === 1) f.picks = [i];
+    else if (f.picks.length < c.k) f.picks.push(i);
+    render();
+  };
+  const chosen = f.blank ? 'Tyhjä' : f.picks.slice().sort((a, b) => a - b).map((i) => c.options[i]).join(', ');
+  if (f.confirm) {
+    return h('div', { class: 'ballot' },
+      h('p', {}, 'Olet äänestämässä:'),
+      h('p', { class: 'chosen', id: 'chosen' }, chosen),
+      h('p', { class: 'muted' }, 'Ääntä ei voi muuttaa lähettämisen jälkeen.'),
+      message('vote'),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', id: 'send-vote', disabled: G.busy, onclick: () => act(() => castVote(r, f.blank ? [] : f.picks)) }, 'Lähetä ääni'),
+        h('button', { class: 'ghost', onclick: () => { f.confirm = false; render(); } }, 'Takaisin')));
+  }
+  return h('div', { class: 'ballot' },
+    c.options.map((label, i) => h('button', {
+      class: `option ${f.picks.includes(i) ? 'on' : ''}`, 'data-option': i, 'aria-pressed': String(f.picks.includes(i)),
+      disabled: !f.picks.includes(i) && c.k > 1 && f.picks.length >= c.k, onclick: () => toggle(i),
+    }, label)),
+    h('button', { class: `option blank ${f.blank ? 'on' : ''}`, id: 'blank', 'aria-pressed': String(f.blank), onclick: () => { f.blank = !f.blank; f.picks = []; render(); } }, 'Tyhjä'),
+    c.k > 1 ? h('p', { class: 'muted' }, `Valittu ${f.picks.length} / ${c.k}`) : null,
+    h('button', { class: 'primary', id: 'to-confirm', disabled: !f.blank && !f.picks.length, onclick: () => { f.confirm = true; render(); } }, 'Jatka'));
+}
+
+function voterView() {
+  const code = load('code');
+  if (!code) return [codeEntry(), voterExtras(null)];
+  const r = activeRound();
+  if (!r) {
+    const last = lastClosed();
+    return [
+      h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.')),
+      last ? boardSection(last) : null,
+      voterExtras(last),
+    ];
+  }
+  const c = G.content[r.n];
+  const rec = load(`r${r.n}`) || {};
+  let body;
+  if (!c || c.error) body = null;
+  else if (rec.done) {
+    body = h('div', { class: 'note ok', id: 'vote-done' },
+      h('h3', {}, 'Ääni annettu'),
+      h('p', {}, 'Lipputunnisteesi: ', wordsEl(G.ticketNums?.[rec.ticketId])),
+      h('p', { class: 'muted' }, 'Löydät äänesi tulostaululta tällä tunnisteella, kun kierros on laskettu.'));
+  } else if (rec.vote && rec.error !== 'late') {
+    body = h('div', { class: 'note info', id: 'vote-sending' }, h('h3', {}, 'Ääntä lähetetään'),
+      h('p', {}, 'Lähetys tapahtuu satunnaisen, enintään 20 sekunnin viiveen jälkeen. Pidä tämä sivu auki.'));
+  } else if (rec.error) body = ticketError(r, rec);
+  else if (r.phase === 'tickets' && !rec.ticket) {
+    body = h('div', {},
+      h('p', {}, 'Hae lippu nyt. Äänestys avataan erikseen, kun kaikki ovat hakeneet lippunsa.'),
+      h('p', { class: 'muted' }, 'Jos olet esteellinen tässä asiassa, älä hae lippua. Tyhjää äänestävä hakee lipun.'),
+      h('button', { class: 'primary', id: 'get-ticket', disabled: G.busy, onclick: () => act(() => fetchTicket(r)) }, G.busy ? 'Haetaan…' : 'Hae lippu'));
+  } else if (r.phase === 'tickets') {
+    body = h('div', { class: 'note ok', id: 'ticket-ok' }, h('h3', {}, 'Lippu haettu'),
+      h('p', {}, 'Odota, että puheenjohtaja avaa äänestyksen. Pidä tämä sivu auki samalla laitteella.'));
+  } else if (!rec.ticket) {
+    body = h('div', { class: 'note info', id: 'no-ticket' }, h('p', {}, 'Et hakenut lippua tälle kierrokselle, joten et voi äänestää siinä.'));
+  } else body = ballot(r);
+  return [h('section', { class: 'card' }, questionBox(r), body), voterExtras(r)];
+}
+
+function voterExtras(r) {
+  const code = G.st && load('code');
+  return h('section', { class: 'card quiet' },
+    code && G.form.showCheck ? h('div', { id: 'my-check' },
+      h('p', {}, 'Koodisi tarkiste: ', wordsEl(G.myChk)),
+      r ? myCodeStatus(r) : null,
+      h('p', { class: 'muted' }, 'Tarkiste ei paljasta koodia. Esteellinen voi sen avulla osoittaa, ettei hänen koodiaan ole käytetty.')) : null,
+    h('div', { class: 'row' },
+      code ? h('button', { class: 'ghost', id: 'show-check', onclick: () => { G.form.showCheck = !G.form.showCheck; render(); } }, G.form.showCheck ? 'Piilota tarkiste' : 'Näytä koodini tarkiste') : null,
+      h('a', { class: 'button ghost', href: '#/taulu' }, 'Tulostaulu')));
+}
+
+// --- Tulostaulu ------------------------------------------------------------
+
+function boardRound() {
+  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
+  return opened.find((r) => r.n === G.form.boardRound) || lastClosed() || opened[opened.length - 1];
+}
+
+function boardSection(r) {
+  return h('section', { class: 'card' },
+    questionBox(r),
+    r.phase !== 'closed' ? h('p', { class: 'note info' }, `Vaihe: ${PHASES[r.phase]}. Tulos näkyy, kun kierros on suljettu ja laskettu.`)
+      : !counted(r) ? h('p', { class: 'note info' }, 'Kierros on suljettu. Tulos näkyy, kun molemmat ääntenlaskijat ovat luovuttaneet avaimensa.') : null,
+    resultBox(r),
+    countsBox(r),
+    myCodeStatus(r),
+    voteRows(r));
+}
+
+function boardView() {
+  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
+  const r = boardRound();
+  if (!r) return h('section', { class: 'card' }, h('h2', {}, 'Tulostaulu'), h('p', {}, 'Yhtään kierrosta ei ole vielä avattu.'));
+  return [
+    h('nav', { class: 'rounds' }, opened.map((o) => h('button', { class: o.n === r.n ? 'chip on' : 'chip', onclick: () => { G.form.boardRound = o.n; act(async () => {}); } }, `Kierros ${o.n}`))),
+    boardSection(r),
+  ];
+}
+
+// --- Tarkastaja ------------------------------------------------------------
+
+function auditorView() {
+  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
+  const w = validWords('audit', 3);
+  const target = w ? numOfWords(w, LIST) : null;
+  return [
+    h('section', { class: 'card' },
+      h('h2', {}, 'Tarkastaja'),
+      h('p', { class: 'muted' }, 'Käytettyjen koodien tarkisteet kierroksittain. Tarkiste on kolme sanaa, eikä siitä voi päätellä koodia.'),
+      h('h3', {}, 'Hae tarkisteella'),
+      wordField('audit', 3, 'sana sana sana'),
+      h('button', { class: 'ghost', id: 'audit-search', onclick: () => render() }, 'Hae'),
+      fieldWords('audit').length && !w ? h('p', { class: 'muted' }, 'Anna kolme listan sanaa.') : null,
+      w ? h('ul', { id: 'audit-result' }, opened.map((r) => {
+        const used = G.boards[r.n]?.used.some((u) => u.chk === target);
+        return h('li', { class: used ? 'used' : '' }, `Kierros ${r.n}: `, used ? h('strong', {}, 'käytetty') : 'ei käytetty');
+      })) : null),
+    opened.map((r) => {
+      const b = G.boards[r.n];
+      return h('section', { class: 'card' },
+        h('h3', {}, `Kierros ${r.n}`, r.restricted ? ' (rajoitettu)' : '', ` · ${PHASES[r.phase]}`),
+        h('p', { class: 'muted' }, G.content[r.n]?.question || ''),
+        h('p', {}, `Käytettyjä koodeja ${b ? b.used.length : '–'}, lippuja haettu ${r.tickets}, ääniä ${r.votes}, läsnä ${r.present ?? '–'}.`),
+        b ? h('ul', { class: 'checks', 'data-round': r.n }, b.used.map((u) => h('li', { class: u.chk === target ? 'used' : '' },
+          h('span', { class: 'words' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
+    }),
+  ];
+}
+
+// --- Kokouksen yhteinen näkymä ja puheenjohtajan komennot ------------------
+
+const secret = () => sessionStorage.getItem('votery-admin') || '';
+
+async function admin(path, body, msgId = 'chair') {
+  const res = await api(`/admin/${path}`, body, secret());
+  if (res.error === 'unauthorized') sessionStorage.removeItem('votery-admin');
+  setMsg(msgId, res.error ? errText(res.error) : null);
+  return res;
+}
+
+function stageRound() {
+  return activeRound() || G.st.rounds.find((r) => r.n === G.form.stage && r.phase === 'closed') || lastClosed();
+}
+
+function meetingView() {
+  const st = G.st;
+  const r = stageRound();
+  const tellers = h('div', { class: 'counts' }, ['A', 'B'].map((slot) => {
+    const t = st.tellers[slot];
+    return h('div', { class: `lock ${t.confirmed ? 'open' : ''}`, id: `teller-${slot}` },
+      h('div', { class: 'num' }, t.confirmed ? 'Valmis' : t.registered ? 'Vahvistamatta' : 'Ei avaimia'),
+      h('div', { class: 'muted' }, `Ääntenlaskija ${slot}`),
+      t.fingerprint != null ? h('div', { class: 'words' }, words3(t.fingerprint)) : null);
+  }));
+  let stage;
+  if (!r) {
+    stage = h('section', { class: 'card stage' }, h('h2', {}, 'Kokous ei ole vielä avannut äänestyskierrosta'),
+      h('h3', {}, 'Ääntenlaskijoiden avaimet'), tellers);
+  } else {
+    const over = r.present != null && r.tickets > r.present;
+    const shown = sessionStorage.getItem(`votery-shown-${st.election}-${r.n}`);
+    stage = h('section', { class: 'card stage' },
+      questionBox(r),
+      G.content[r.n] && !G.content[r.n].error && r.phase !== 'closed' ? h('ol', { class: 'options' }, G.content[r.n].options.map((o) => h('li', {}, o))) : null,
+      h('div', { class: 'phases' }, ['tickets', 'voting', 'closed'].map((p) => h('span', { class: p === r.phase ? 'on' : '', 'data-phase': p }, PHASES[p]))),
+      over ? h('p', { class: 'note alarm', id: 'over-warning' }, `Varoitus: lippuja on haettu ${r.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r.present}.`) : null,
+      r.present == null && r.tickets > 0 ? h('p', { class: 'note info', id: 'present-missing' }, 'Äänioikeutettujen läsnäolijoiden määrää ei ole kirjattu tälle kierrokselle.') : null,
+      countsBox(r, true),
+      r.phase === 'closed' ? [h('h3', {}, 'Kaksi lukkoa'), locksBox(r)] : [h('h3', {}, 'Ääntenlaskijoiden avaimet'), tellers],
+      r.phase === 'closed' && shown ? resultBox(r) : null,
+      r.phase === 'closed' && counted(r) && !shown ? h('p', { class: 'note info' }, 'Molemmat avaimet on luovutettu. Puheenjohtaja voi laskea tuloksen.') : null);
+  }
+  return [stage, chairPanel(r)];
+}
+
+function chairPanel(r) {
+  const st = G.st;
+  if (!G.form.chairOpen) return h('section', { class: 'card quiet' }, h('button', { class: 'ghost', id: 'chair-open', onclick: () => { G.form.chairOpen = true; render(); } }, 'Puheenjohtaja'));
+  if (!secret()) {
+    return h('section', { class: 'card' }, h('h3', {}, 'Puheenjohtaja'),
+      h('input', { id: 'chair-secret', type: 'password', placeholder: 'Hallintasalaisuus', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
+      message('chair'),
+      h('button', { class: 'primary', id: 'chair-login', onclick: () => act(async () => {
+        sessionStorage.setItem('votery-admin', G.form.secret || '');
+        G.form.secret = '';
+        await admin('ping', {});
+      }) }, 'Kirjaudu'));
+  }
+  const next = st.rounds.find((x) => x.phase === 'new');
+  const active = activeRound();
+  const parts = [h('h3', {}, 'Puheenjohtajan komennot'), message('chair')];
+
+  for (const slot of ['A', 'B']) {
+    const t = st.tellers[slot];
+    if (t.registered && !t.confirmed) {
+      parts.push(h('div', { class: 'cmd' },
+        h('p', {}, `Ääntenlaskija ${slot} lukee omalta laitteeltaan avaintensa tunnisteen. Vahvista, jos se on: `, wordsEl(t.fingerprint)),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary', id: `confirm-${slot}`, disabled: G.busy, onclick: () => act(() => admin('teller-confirm', { slot, fingerprint: t.fingerprint })) }, `Vahvista ${slot}`),
+          h('button', { class: 'ghost', disabled: G.busy, onclick: () => act(() => admin('teller-reset', { slot })) }, 'Hylkää avaimet'))));
+    } else if (!t.registered) parts.push(h('p', { class: 'muted' }, `Ääntenlaskija ${slot} ei ole vielä luonut avaimia (näkymä: Ääntenlaskija).`));
+  }
+
+  if (active || r) {
+    const cur = active || r;
+    parts.push(h('div', { class: 'cmd' },
+      h('label', { for: 'present' }, `Äänioikeutettuja läsnä kierroksella ${cur.n} (paikalla ja etänä)`),
+      h('div', { class: 'row' },
+        h('input', { id: 'present', type: 'number', min: '0', inputmode: 'numeric', value: G.form.present ?? '', oninput: (e) => { G.form.present = e.target.value; } }),
+        h('button', { class: 'ghost', id: 'present-save', disabled: G.busy, onclick: () => act(async () => {
+          const count = parseInt(G.form.present, 10);
+          if (!(count >= 0)) return setMsg('chair', 'Anna läsnäolijoiden määrä numerona.');
+          const res = await admin('present', { round: cur.n, count });
+          if (res.ok) G.form.present = '';
+        }) }, 'Kirjaa'))));
+  }
+
+  if (active?.phase === 'tickets') {
+    parts.push(h('div', { class: 'cmd' },
+      h('p', {}, 'Kun kaikki äänioikeutetut ovat hakeneet lipun ja määrä täsmää, avaa äänestys. Lippuja ei voi hakea sen jälkeen.'),
+      h('div', { class: 'row' },
+        confirmButton('start', 'Avaa äänestys', 'Vahvista: avaa äänestys', () => act(() => admin('start', { round: active.n })), 'primary'),
+        confirmButton('abort', 'Keskeytä kierros', 'Vahvista: sulje kierros pysyvästi', () => act(() => admin('close', { round: active.n }))))));
+  }
+  if (active?.phase === 'voting') {
+    parts.push(h('div', { class: 'cmd' },
+      h('p', {}, 'Sulje vasta, kun äänimäärä on pysynyt paikallaan vähintään 30 sekuntia: äänet lähtevät satunnaisella viiveellä.'),
+      confirmButton('close', 'Sulje kierros', 'Vahvista: sulje pysyvästi', () => act(() => admin('close', { round: active.n })))));
+  }
+  if (!active && r && r.phase === 'closed' && !sessionStorage.getItem(`votery-shown-${st.election}-${r.n}`)) {
+    parts.push(h('div', { class: 'cmd' },
+      h('p', {}, counted(r) ? 'Molemmat avaimet on luovutettu.' : 'Pyydä ääntenlaskijoita A ja B luovuttamaan tämän kierroksen avaimet: joko omalta laitteeltaan tai lukemalla kierroksen kahdeksan avainsanaa ääneen, jolloin kirjoitat ne tähän.'),
+      ['A', 'B'].filter((slot) => !r[`${slot.toLowerCase()}Priv`]).map((slot) => h('div', { class: 'keyentry' },
+        h('label', { for: `key-${slot}` }, `Ääntenlaskijan ${slot} avainsanat (${P.TELLER_WORDS} sanaa)`),
+        wordField(`key-${slot}`, P.TELLER_WORDS, 'sana-sana-sana-…'),
+        h('button', { class: 'ghost', id: `key-${slot}-send`, disabled: G.busy, onclick: () => act(async () => {
+          const w = validWords(`key-${slot}`, P.TELLER_WORDS);
+          if (!w) return setMsg('chair', `Tarvitaan ${P.TELLER_WORDS} sanalistan sanaa.`);
+          const k = await P.tellerKeyFromWords(w);
+          if (k.pub !== r[`${slot.toLowerCase()}Pub`]) return setMsg('chair', `Sanat eivät vastaa ääntenlaskijan ${slot} avainta. Tarkista sanat.`);
+          const res = await api('/teller/release', { round: r.n, slot, priv: k.priv });
+          setMsg('chair', res.error ? errText(res.error) : null);
+          if (!res.error) G.form[`key-${slot}`] = '';
+        }) }, `Luovuta ${slot}:n avain sanoilla`))),
+      h('button', { class: 'primary', id: 'count', disabled: !counted(r) || G.busy, onclick: () => act(async () => {
+        sessionStorage.setItem(`votery-shown-${st.election}-${r.n}`, '1');
+      }) }, 'Laske tulos')));
+  }
+  if (!active && next) {
+    const f = (G.form.open ||= { question: '', options: '', k: '1', restricted: false });
+    const set = (k) => (e) => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; };
+    parts.push(h('div', { class: 'cmd' },
+      h('h3', {}, `Avaa kierros ${next.n}`),
+      h('label', { for: 'q' }, 'Kysymys'),
+      h('input', { id: 'q', type: 'text', value: f.question, oninput: set('question'), maxlength: '300' }),
+      h('label', { for: 'opts' }, `Vaihtoehdot, yksi rivilleen (enintään ${MAX_OPTIONS}). Tyhjä ääni lisätään automaattisesti.`),
+      h('textarea', { id: 'opts', rows: '5', oninput: set('options') }, f.options),
+      h('label', { for: 'k' }, 'Valintojen enimmäismäärä'),
+      h('input', { id: 'k', type: 'number', min: '1', inputmode: 'numeric', value: f.k, oninput: set('k') }),
+      h('label', { class: 'check' }, h('input', { id: 'restricted', type: 'checkbox', checked: f.restricted, onchange: set('restricted') }), ' Rajoitettu kierros: rajoitetut koodit eivät kelpaa'),
+      h('p', { class: 'muted' }, 'Sisältö lukitaan heti, eikä sitä voi muuttaa. Lipunhaku alkaa samalla.'),
+      confirmButton('open', 'Avaa kierros ja lukitse sisältö', 'Vahvista: lukitse ja avaa lipunhaku', () => act(async () => {
+        const options = f.options.split('\n').map((x) => x.trim()).filter(Boolean);
+        const res = await admin('open', { round: next.n, question: f.question.trim(), options, k: parseInt(f.k, 10), restricted: f.restricted });
+        if (res.ok) G.form.open = null;
+      }), 'primary')));
+  }
+  const closed = st.rounds.filter((x) => x.phase === 'closed');
+  if (!active && closed.length > 1) {
+    parts.push(h('div', { class: 'cmd' }, h('p', { class: 'muted' }, 'Näytä aiempi kierros:'),
+      h('div', { class: 'row' }, closed.map((x) => h('button', { class: x.n === r?.n ? 'chip on' : 'chip', onclick: () => { G.form.stage = x.n; act(async () => {}); } }, String(x.n))))));
+  }
+  return h('section', { class: 'card', id: 'chair' }, parts);
+}
+
+// --- Ääntenlaskija ---------------------------------------------------------
+
+function tellerView() {
+  const st = G.st;
+  const slot = load('teller-slot');
+  if (!slot) {
+    return h('section', { class: 'card' }, h('h2', {}, 'Ääntenlaskija'),
+      h('p', {}, 'Valitse, kumpi ääntenlaskija olet. Käytä koko kokouksen ajan tätä samaa laitetta ja selainta.'),
+      h('div', { class: 'row' }, ['A', 'B'].map((s) => h('button', { class: 'primary', id: `slot-${s}`, onclick: () => { save('teller-slot', s); render(); } }, `Olen ääntenlaskija ${s}`))));
+  }
+  const col = slot === 'A' ? 'a' : 'b';
+  const keys = load(`teller-${slot}`);
+  const t = st.tellers[slot];
+  if (!keys) {
+    return h('section', { class: 'card' }, h('h2', {}, `Ääntenlaskija ${slot}`),
+      h('p', {}, `Luo avaimet kaikille ${st.rounds.length} kierrokselle kerralla. Yksityiset avaimet jäävät vain tälle laitteelle.`),
+      h('p', { class: 'note info' }, 'Älä tyhjennä selaimen tietoja, älä käytä yksityistä selausta äläkä vaihda laitetta kesken kokouksen. Jos avain katoaa, kierros joudutaan uusimaan.'),
+      message('teller'),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', id: 'make-keys', disabled: G.busy, onclick: () => act(async () => {
+          const made = await P.tellerKeys(st.rounds.length, LIST);
+          save(`teller-${slot}`, made); // tallennetaan ennen rekisteröintiä
+          const res = await api('/teller/register', { slot, pubs: made.map((k) => k.pub) });
+          if (res.error) {
+            save(`teller-${slot}`, null);
+            setMsg('teller', errText(res.error));
+          } else setMsg('teller', null);
+        }) }, 'Luo avaimet'),
+        h('button', { class: 'ghost', onclick: () => { save('teller-slot', null); render(); } }, 'Vaihda roolia')));
+  }
+  const mine = (r) => r[`${col}Pub`] === keys[r.n - 1]?.pub;
+  const pending = st.rounds.filter((r) => r.phase === 'new');
+  const mismatch = st.rounds.filter((r) => r[`${col}Pub`] && r.phase === 'new' && !mine(r));
+  return [
+    h('section', { class: 'card' }, h('h2', {}, `Ääntenlaskija ${slot}`),
+      mismatch.length || (pending.length && !pending.some(mine))
+        ? h('p', { class: 'note alarm', id: 'teller-mismatch' }, 'Palvelimella on eri avaimet kuin tällä laitteella. Ilmoita puheenjohtajalle: avaimet pitää hylätä ja luoda uudelleen.')
+        : h('div', { class: 'note ok', id: 'teller-ready' },
+          h('p', {}, 'Avaimesi ovat palvelimella. Lue tämä tunniste ääneen puheenjohtajalle:'),
+          h('p', { class: 'words big', id: 'teller-fp' }, words3(G.fp?.[slot])),
+          h('p', { class: 'muted' }, t.confirmed ? 'Puheenjohtaja on vahvistanut avaimet.' : 'Odottaa puheenjohtajan vahvistusta.')),
+      h('p', { class: 'muted' }, 'Pidä tämä laite ja selain tallessa kokouksen loppuun. Avaimen voi luovuttaa vasta, kun kierros on suljettu.'),
+      message('teller')),
+    h('section', { class: 'card' }, h('h3', {}, 'Kierrokset'),
+      h('table', { class: 'list' }, st.rounds.filter((r) => r.phase !== 'new').map((r) => {
+        const released = !!r[`${col}Priv`];
+        const id = `release-${r.n}`;
+        return h('tr', {},
+          h('td', {}, `Kierros ${r.n}`), h('td', { class: 'muted' }, PHASES[r.phase]),
+          h('td', {}, !mine(r) ? h('span', { class: 'muted' }, 'ei tämän laitteen avain')
+            : released ? h('span', { class: 'tag ok', id: `released-${r.n}` }, 'avain luovutettu')
+              : r.phase !== 'closed' ? h('button', { class: 'ghost', id, disabled: true }, 'Luovuta avain')
+                : [G.form.showKey === r.n
+                  ? h('p', { class: 'words big', id: `keywords-${r.n}` }, keys[r.n - 1].words.join(' '))
+                  : h('button', { class: 'ghost', id: `show-${r.n}`, onclick: () => { G.form.showKey = r.n; render(); } }, 'Näytä avainsanat'),
+                confirmButton(id, 'Luovuta avain', `Vahvista: luovuta kierroksen ${r.n} avain`, () => act(async () => {
+                  const res = await api('/teller/release', { round: r.n, slot, priv: keys[r.n - 1].priv });
+                  setMsg('teller', res.error ? errText(res.error) : null);
+                }), 'primary')]));
+      })),
+      st.rounds.every((r) => r.phase === 'new') ? h('p', { class: 'muted' }, 'Yhtään kierrosta ei ole vielä avattu.') : null),
+  ];
+}
+
+// --- Runko -----------------------------------------------------------------
+
+const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastaja: ['Tarkastaja', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView] };
+
+const root = document.getElementById('app');
+
+function render(fromPoll) {
+  const a = document.activeElement;
+  const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'checkbox';
+  // Kirjoittamista ei keskeytetä taustapäivityksellä: näkymä piirretään, kun kenttä jätetään.
+  if (fromPoll && typing) {
+    G.dirty = true;
+    return;
+  }
+  G.dirty = false;
+  const focus = a && a.id ? { id: a.id, start: a.selectionStart, end: a.selectionEnd } : null;
+  const v = VIEWS[route()] ? route() : '';
+  document.body.dataset.view = v || 'aanestys';
+  const body = !G.st ? h('section', { class: 'card' }, h('p', {}, G.offline ? 'Palvelimeen ei saada yhteyttä.' : 'Ladataan…')) : VIEWS[v][1]();
+  root.replaceChildren(...[
+    h('header', {}, h('h1', {}, 'Votery'), h('span', { class: 'muted' }, VIEWS[v][0], G.st ? ` · ${G.st.election}` : '')),
+    G.offline && G.st ? h('p', { class: 'note error' }, 'Yhteys palvelimeen katkesi. Yritetään uudelleen…') : null,
+    h('main', {}, body),
+    h('footer', {}, Object.entries(VIEWS).map(([k, [label]]) => h('a', { href: `#/${k}`, class: k === v ? 'on' : '' }, label))),
+  ].filter(Boolean));
+  if (focus) {
+    const el = document.getElementById(focus.id);
+    if (el) {
+      el.focus();
+      try { el.setSelectionRange(focus.start, focus.end); } catch { /* ei tekstikenttä */ }
+    }
+  }
+}
+
+// Tunnisteiden sanat lasketaan valmiiksi (SHA-256 on asynkroninen).
+async function precompute() {
+  if (!G.st) return;
+  G.ticketNums ||= {};
+  for (const r of G.st.rounds) {
+    const id = load(`r${r.n}`)?.ticketId;
+    if (id && G.ticketNums[id] == null) G.ticketNums[id] = await ticketNum(unb64(id));
+  }
+  G.fp = {};
+  for (const [slot, col] of [['A', 'a'], ['B', 'b']]) G.fp[slot] = await fingerprintOf(G.st.rounds.map((r) => r[`${col}Pub`]));
+}
+
+async function tick() {
+  if (!document.hidden) await refresh();
+  const fast = route() === 'kokous' || G.busy;
+  setTimeout(tick, fast ? 2000 : 5000);
+}
+
+window.addEventListener('hashchange', () => { render(); refresh(); });
+document.addEventListener('focusout', () => setTimeout(() => { if (G.dirty) render(true); }, 50));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(pump, 500);
+render();
+tick();

@@ -1,0 +1,72 @@
+# Ajo-ohje: suljettu lippuäänestys
+
+Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
+Ääntenlaskija: `#/laskija` · Tarkastaja: `#/tarkastaja`
+
+## Ennen kokousta (tarkastaja ja ylläpitäjä)
+
+1. **Tiivistevertailu.** Tarkastaja vertaa julkaistun sivun tiivistettä repon commitiin
+   (komennot README:ssä) ja kirjaa commitin ja tiivisteen muistiin.
+2. **Workerin versio.** Ylläpitäjä näyttää Cloudflaren Deployments-näkymästä, että
+   live-versio on rakennettu samasta commitista.
+3. Ylläpitäjä antaa hallintasalaisuuden puheenjohtajalle.
+4. Varaa kaksi kulhoa: **tavalliset** ja **rajoitetut** koodit.
+
+## Kokouksen alussa
+
+5. **Ääntenlaskijat A ja B valitaan.** Heti valinnan jälkeen kumpikin avaa omalla
+   puhelimellaan `#/laskija`, valitsee roolinsa ja painaa **Luo avaimet**.
+6. Kumpikin lukee ääneen kolmen sanan tunnisteensa. Puheenjohtaja painaa **Vahvista**,
+   jos yhteisen näkymän sanat ovat samat. Jos eivät, **Hylkää avaimet** ja uudestaan.
+7. Laskija ei saa tyhjentää selainta, käyttää yksityistä selausta eikä vaihtaa laitetta.
+8. **Koodit.** Kun äänioikeutettujen määrä tiedetään, koodien jakaja ajaa
+   `npm run codes -- --regular N --restricted M`, tulostaa laput ja leikkaa ne.
+   Paikalla olija nostaa lapun kulhosta. Zoom-osallistuja saa koodin yksityisviestinä,
+   ei koskaan ryhmäkeskusteluun.
+9. Koodi, jolle voi tulla esteellisyys, otetaan **rajoitettujen** kulhosta. Lajia ei
+   voi vaihtaa jaon jälkeen.
+
+## Jokainen kierros (puheenjohtaja, yhteinen näkymä)
+
+10. **Avaa kierros:** kysymys, vaihtoehdot, valintojen enimmäismäärä. Merkitse
+    **rajoitetuksi**, jos kierroksella on esteellisiä. Sisältö lukittuu heti.
+11. **Kirjaa äänioikeutettujen läsnäolijoiden määrä** (paikalla ja etänä, ilman
+    esteellisiä). Tee tämä joka kierroksella.
+12. Kaikki äänioikeutetut hakevat lipun, myös tyhjää äänestävät. **Esteellinen ei
+    hae lippua**, ei edes äänestääkseen tyhjää.
+13. Vertaa: haettuja lippuja saa olla enintään kirjattu määrä. Jos näkymä varoittaa
+    ylityksestä, selvitä syy ennen jatkamista.
+14. **Avaa äänestys.** Lippuja ei voi enää hakea.
+15. Odota, kunnes äänimäärä on pysynyt paikallaan vähintään 30 sekuntia (äänet
+    lähtevät 0–20 s viiveellä) ja vastaa haettuja lippuja. **Sulje kierros.**
+16. **Avainten luovutus.** Laskijat A ja B luovuttavat kierroksen avaimen: painikkeella
+    omalta laitteeltaan, tai juhlallisemmin painamalla **Näytä avainsanat** ja lukemalla
+    kahdeksan sanaa ääneen. Puheenjohtaja kirjoittaa sanat yhteiseen näkymään; väärä
+    sana hylätään heti.
+17. **Laske tulos.** Näkymä näyttää vaihtoehdot äänimäärän mukaan, annetut äänet,
+    tyhjät ja hylätyt. Puheenjohtaja toteaa sääntöjen mukaan, saavutettiinko vaadittu
+    enemmistö. Järjestelmä ei päätä sitä.
+18. **Tasatilanne** on merkitty tulokseen. Arvonta tehdään kokoustilassa, ei järjestelmässä.
+19. Äänestäjät tarkistavat taululta oman rivinsä. Tarkastaja vertaa haettujen lippujen
+    määrää ääniluetteloon ja äänten määrää haettuihin lippuihin.
+
+## Poikkeustilanteet
+
+| Tilanne | Toiminta |
+|---|---|
+| Joku ilmoittaa: "koodi on jo käytetty" | Keskeytä. Koodi on anastettu tai syötetty toisella laitteella. Jos lippu ei löydy ilmoittajan omalta laitteelta, kierros uusitaan ja hänelle annetaan uusi koodi. |
+| Esteellisyys kierroksella, jota ei merkitty rajoitetuksi | Esteellinen avaa äänestysnäkymästä oman koodinsa tarkisteen. Tarkastaja hakee sen kohdasta `#/tarkastaja`: tarkiste ei saa olla kierroksen käytettyjen listalla. |
+| Tarkiste löytyy listalta, vaikka ei pitäisi | Kierros uusitaan. |
+| Lippuja haettu enemmän kuin läsnäolijoita | Tarkista kirjattu määrä. Jos se on oikein, kierros uusitaan. |
+| Äänestäjän lippu katosi (selain tyhjennetty, laite vaihtui) | Ääni menetetään tältä kierrokselta. Seuraavalla kierroksella sama koodi toimii. |
+| Ääntenlaskijan laite katosi | Jos avainsanoja ei ole tallessa, avoin kierros uusitaan. Puheenjohtaja painaa **Hylkää avaimet**, ja uusi laskija luo avaimet tuleville kierroksille. |
+| Äänestäjä ei löydä ääntään taululta | Kierros uusitaan. |
+| Väärien koodiyritysten laskuri kasvaa nopeasti | Joku arvailee koodeja. Ilmoita kokoukselle ja seuraa käytettyjen koodien listaa. |
+
+Uusittu kierros ajetaan seuraavana vapaana kierroksena; suljettua kierrosta ei voi avata uudelleen.
+
+## Kokouksen jälkeen
+
+20. Tarkastaja toistaa tiivistevertailun ja Workerin versiotarkistuksen.
+21. Koodien jakaja hävittää ylijääneet laput ja kansion `koodit/`.
+22. Pöytäkirjaan: commit, sivun tiiviste, kierrosten tulokset ja lukumäärät sekä mahdolliset uusinnat.

@@ -1,0 +1,6 @@
+.cache/
+node_modules/
+.wrangler/
+.dev.vars
+koodit/
+.admin-secret

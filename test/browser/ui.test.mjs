@@ -1,0 +1,256 @@
+// Selaintesti: koko kokouksen kulku oikealla sivulla (Playwright, Chromium).
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer, addCodes, ADMIN } from '../harness.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+let s, web, base, browser, codes;
+const pages = {};
+
+before(async () => {
+  s = await startServer({ rounds: 3 });
+  const out = join(mkdtempSync(join(tmpdir(), 'votery-web-')), 'index.html');
+  execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs'), '--api', s.url, '--out', out]);
+  const html = readFileSync(out);
+  web = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html)).listen(0, '127.0.0.1');
+  await new Promise((r) => web.once('listening', r));
+  base = `http://127.0.0.1:${web.address().port}/`;
+  browser = await chromium.launch();
+  codes = await addCodes(s, 3, 1);
+});
+
+after(async () => {
+  await browser?.close();
+  web?.close();
+  await s?.stop();
+});
+
+async function open(name, hash, mobile = true) {
+  const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => { throw new Error(`${name}: ${e.message}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) throw new Error(`${name}: ${m.text()}`); });
+  await page.goto(base + hash);
+  pages[name] = page;
+  return page;
+}
+
+// Kaikki, mitä selain säilyttää tälle sivustolle.
+const storage = (page) => page.evaluate(async () => {
+  const keys = await new Promise((resolve, reject) => {
+    const open = indexedDB.open('votery', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const all = open.result.transaction('keys').objectStore('keys').getAllKeys();
+      all.onsuccess = () => { open.result.close(); resolve(all.result); };
+    };
+  });
+  const dbs = (await indexedDB.databases()).map((d) => d.name);
+  return { keys, dbs, local: { ...localStorage }, session: { ...sessionStorage }, cookies: document.cookie };
+});
+
+test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
+  const chair = await open('chair', '#/kokous', false);
+
+  await t.test('ääntenlaskijat luovat avaimet ja puheenjohtaja vahvistaa ne', async () => {
+    for (const slot of ['A', 'B']) {
+      const p = await open(`teller${slot}`, '#/laskija');
+      await p.click(`#slot-${slot}`);
+      await p.click('#make-keys');
+      await p.waitForSelector('#teller-ready');
+    }
+    await chair.click('#chair-open');
+    await chair.fill('#chair-secret', ADMIN);
+    await chair.click('#chair-login');
+    for (const slot of ['A', 'B']) {
+      await chair.waitForSelector(`#confirm-${slot}`);
+      const shown = (await pages[`teller${slot}`].textContent('#teller-fp')).trim();
+      assert.match(shown, /^\S+ \S+ \S+$/);
+      assert.ok((await chair.textContent('#chair')).includes(shown), 'puheenjohtaja näkee saman tunnisteen');
+      await chair.click(`#confirm-${slot}`);
+      await chair.waitForSelector(`#teller-${slot}.open`);
+    }
+  });
+
+  await t.test('puheenjohtaja avaa kierroksen ja sisältö lukittuu', async () => {
+    await chair.fill('#q', 'Kuka valitaan puheenjohtajaksi?');
+    await chair.fill('#opts', 'Aino\nVäinö\nKerttu');
+    await chair.fill('#k', '1');
+    await chair.click('#open');
+    await chair.click('#open-yes');
+    await chair.waitForSelector('[data-phase="tickets"].on');
+    assert.equal(await chair.locator('#q').count(), 0, 'avaamislomaketta ei enää ole');
+    assert.equal((await s.round(1)).phase, 'tickets');
+  });
+
+  await t.test('äänestäjät syöttävät koodin ja hakevat lipun', async () => {
+    for (let i = 0; i < 3; i++) {
+      const p = await open(`voter${i}`, '');
+      const words = codes[i].code.split('-');
+      // Koodin voi kirjoittaa isoilla kirjaimilla ja välilyönneillä; viimeinen sana täydennetään ehdotuksesta.
+      await p.fill('#code', `${words[0].toUpperCase()} ${words[1]} ${words[2]} ${words[3].slice(0, -1)}`);
+      await p.locator('.sugg .chip', { hasText: new RegExp(`^${words[3]}$`) }).click();
+      assert.equal(await p.inputValue('#code'), `${words[0]} ${words[1]} ${words[2]} ${words[3]}`);
+      await p.click('#save-code');
+      await p.waitForSelector('#get-ticket');
+      const check = await p.textContent('#content-check');
+      assert.equal(check, await chair.textContent('#content-check'), 'sisällön tarkiste on sama kuin yhteisessä näkymässä');
+      await p.click('#get-ticket');
+      await p.waitForSelector('#ticket-ok');
+      const st = await storage(p);
+      assert.deepEqual(st.keys, ['testi:1'], 'lipun avain on laitteella ennen ääntä');
+    }
+    await chair.waitForFunction(() => document.querySelector('#count-tickets')?.textContent === '3');
+  });
+
+  await t.test('jo käytetty koodi: selvä ilmoitus ja ohje hälyttää puheenjohtaja', async () => {
+    const p = await open('thief', '');
+    await p.fill('#code', codes[0].code);
+    await p.click('#save-code');
+    await p.click('#get-ticket');
+    await p.waitForSelector('#code-used');
+    const text = await p.textContent('#code-used');
+    assert.match(text, /jo käytetty/);
+    assert.match(text, /Ilmoita tästä heti puheenjohtajalle/);
+    assert.equal((await s.round(1)).tickets, 3);
+  });
+
+  await t.test('varoitus näkyy, kun lippuja on haettu yli kirjatun määrän', async () => {
+    assert.equal(await chair.locator('#over-warning').count(), 0);
+    await chair.waitForSelector('#present-missing');
+    await chair.fill('#present', '2');
+    await chair.click('#present-save');
+    await chair.waitForSelector('#over-warning');
+    assert.match(await chair.textContent('#over-warning'), /lippuja on haettu 3.*vain 2/);
+    await chair.fill('#present', '3');
+    await chair.click('#present-save');
+    await chair.waitForSelector('#over-warning', { state: 'detached' });
+    assert.equal(await chair.textContent('#count-present'), '3');
+  });
+
+  await t.test('ääntenlaskija ei voi luovuttaa avainta ennen sulkemista', async () => {
+    await pages.tellerA.waitForSelector('#release-1');
+    assert.equal(await pages.tellerA.isDisabled('#release-1'), true);
+  });
+
+  await t.test('äänestys: valinta, vahvistus, lähetys ja avaimen tuhoaminen', async () => {
+    await chair.click('#start');
+    await chair.click('#start-yes');
+    await chair.waitForSelector('[data-phase="voting"].on');
+    const picks = [0, 0, null]; // kaksi ääntä Ainolle, yksi tyhjä
+    for (let i = 0; i < 3; i++) {
+      const p = pages[`voter${i}`];
+      await p.waitForSelector('.option');
+      if (picks[i] === null) await p.click('#blank');
+      else {
+        await p.click('[data-option="1"]');
+        await p.click(`[data-option="${picks[i]}"]`); // yhden valinnan kierroksella uusi valinta korvaa edellisen
+        assert.equal(await p.locator('.option.on').count(), 1);
+      }
+      await p.click('#to-confirm');
+      assert.equal((await p.textContent('#chosen')).trim(), picks[i] === null ? 'Tyhjä' : 'Aino');
+      await p.click('#send-vote');
+      await p.waitForSelector('#vote-sending, #vote-done');
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = pages[`voter${i}`];
+      await p.waitForSelector('#vote-done', { timeout: 40000 });
+      const st = await storage(p);
+      // Lipun yksityinen avain on poissa selaimen tallennuksesta äänen jälkeen.
+      assert.deepEqual(st.keys, [], 'IndexedDB:ssä ei ole avainta');
+      assert.deepEqual(st.dbs, ['votery']);
+      assert.deepEqual(Object.keys(st.local).sort(), ['votery:testi:code', 'votery:testi:r1']);
+      const rec = JSON.parse(st.local['votery:testi:r1']);
+      assert.deepEqual(Object.keys(rec).sort(), ['done', 'ticketId'], 'jäljellä vain lipputunniste');
+      assert.deepEqual(st.session, {});
+      assert.equal(st.cookies, '');
+    }
+    await chair.waitForFunction(() => document.querySelector('#count-votes')?.textContent === '3');
+  });
+
+  await t.test('sivulla ei ole toimintoa lipun omistuksen todistamiseen', async () => {
+    const p = pages.voter0;
+    const labels = (await p.locator('button, a').allTextContents()).join(' | ');
+    assert.doesNotMatch(labels, /todista|allekirjoita|vie avain|kuitti/i);
+  });
+
+  await t.test('sulkeminen, avainten luovutus ja laskenta', async () => {
+    await chair.click('#close');
+    await chair.click('#close-yes');
+    await chair.waitForSelector('[data-phase="closed"].on');
+    assert.equal(await chair.isDisabled('#count'), true, 'laskenta ei ole mahdollinen ennen avaimia');
+    // A luovuttaa omalta laitteeltaan.
+    const a = pages.tellerA;
+    await a.waitForSelector('#release-1:not([disabled])');
+    await a.click('#release-1');
+    await a.click('#release-1-yes');
+    await a.waitForSelector('#released-1');
+    await chair.waitForSelector('#lock-A.open');
+    // B lukee kahdeksan avainsanaa ääneen ja puheenjohtaja kirjoittaa ne.
+    const b = pages.tellerB;
+    await b.click('#show-1');
+    const spoken = (await b.textContent('#keywords-1')).trim();
+    assert.equal(spoken.split(' ').length, 8);
+    const wrong = spoken.split(' ').reverse().join(' ');
+    await chair.fill('#key-B', wrong);
+    await chair.click('#key-B-send');
+    await chair.waitForSelector('#msg-chair');
+    assert.match(await chair.textContent('#msg-chair'), /eivät vastaa/);
+    await chair.fill('#key-B', spoken);
+    await chair.click('#key-B-send');
+    await chair.waitForSelector('#lock-B.open');
+    await b.waitForSelector('#released-1');
+    assert.equal(await chair.locator('#result').count(), 0, 'tulos näytetään vasta puheenjohtajan komennosta');
+    await chair.click('#count');
+    await chair.waitForSelector('#result');
+    assert.equal(await chair.textContent('#res-cast'), '2');
+    assert.equal(await chair.textContent('#res-blank'), '1');
+    assert.equal(await chair.textContent('#res-rejected'), '0');
+    const first = await chair.locator('#result tr').first().textContent();
+    assert.match(first, /Aino.*2/);
+  });
+
+  await t.test('äänestäjä löytää oman rivinsä ja näkee koodinsa käytetyksi', async () => {
+    const p = pages.voter0;
+    await p.waitForSelector('#own-row', { timeout: 15000 });
+    assert.match(await p.textContent('#own-row'), /Aino.*oma lippusi/);
+    assert.equal(await p.locator('.rows tr').count(), 3);
+    await p.waitForSelector('#code-status');
+    assert.match(await p.textContent('#code-status'), /Koodisi on merkitty käytetyksi/);
+    await p.click('#show-check');
+    assert.match(await p.textContent('#my-check'), /Koodisi tarkiste: \S+ \S+ \S+/);
+  });
+
+  await t.test('tarkastaja näkee käytettyjen koodien tarkisteet ja voi hakea tarkisteella', async () => {
+    const voterCheck = (await pages.voter0.textContent('#my-check .words')).trim();
+    const p = await open('auditor', '#/tarkastaja');
+    await p.waitForSelector('ul.checks li');
+    const listed = (await p.locator('ul.checks[data-round="1"] li .words').allTextContents()).map((x) => x.trim());
+    assert.equal(listed.length, 3);
+    assert.ok(listed.includes(voterCheck));
+    await p.fill('#audit', voterCheck);
+    await p.click('#audit-search');
+    assert.match(await p.textContent('#audit-result'), /Kierros 1: käytetty/);
+    // Käyttämättömän (rajoitetun) koodin tarkiste ei ole listalla.
+    assert.equal((await s.board(1)).used.some((u) => u.chk === codes[3].chk), false);
+  });
+
+  if (process.env.SHOTS) {
+    for (const [name, page] of Object.entries(pages)) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`), fullPage: true });
+  }
+
+  await t.test('käyttöliittymässä ei näy heksaa eikä base64-tunnisteita', async () => {
+    for (const name of ['chair', 'voter0', 'tellerA', 'auditor']) {
+      const text = await pages[name].evaluate(() => document.getElementById('app').innerText);
+      assert.doesNotMatch(text, /[0-9a-f]{16,}|[A-Za-z0-9_-]{30,}/, name);
+    }
+  });
+});

@@ -1,0 +1,26 @@
+{
+  "name": "votery",
+  "version": "1.0.0",
+  "description": "Suljettu lippuäänestys yhdistyksen hybridikokoukseen",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node --test test/browser/*.test.mjs",
+    "wordlist": "node wordlist/derive.mjs > wordlist/fi-7776.txt",
+    "codes": "node scripts/codes.mjs",
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "@cloudflare/blindrsa-ts": "0.4.6",
+    "libsodium-wrappers": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.65.1",
+    "wrangler": "4.169.0"
+  }
+}
