@@ -8,7 +8,7 @@
   "observability": { "enabled": false },
   "vars": {
     // Kokouksen tunniste. Uusi arvo = uusi, tyhjä tietokanta.
-    "ELECTION": "harjoitus-1",
+    "ELECTION": "harjoitus-2",
     "ROUNDS": "20"
   },
   "durable_objects": {
