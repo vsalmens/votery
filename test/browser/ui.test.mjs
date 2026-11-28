@@ -336,4 +336,38 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
       assert.doesNotMatch(text, /[0-9a-f]{16,}|[A-Za-z0-9_-]{30,}/, name);
     }
   });
+  await t.test('kokouksen hallinta sivulta: aineiston lataus, salaisuuden vaihto ja uusi kokous', async () => {
+    await chair.click('#manage-open');
+    const [download] = await Promise.all([chair.waitForEvent('download'), chair.click('#export')]);
+    assert.equal(download.suggestedFilename(), 'votery-testi.json');
+    const data = JSON.parse(readFileSync(await download.path(), 'utf8'));
+    assert.equal(data.state.election, 'testi');
+    assert.ok(data.boards[1].votes.length >= 3);
+
+    await chair.click('#secret-random');
+    const fresh = await chair.inputValue('#new-secret');
+    assert.match(fresh, /^[a-z]+(-[a-z]+){5}$/);
+    await chair.click('#secret-set');
+    await chair.click('#secret-set-yes');
+    await chair.waitForSelector('#msg-manage.ok');
+    assert.equal((await s.call('/admin/ping', {}, fresh)).ok, true);
+
+    await chair.fill('#new-name', 'testi');
+    await chair.click('#new-election');
+    await chair.click('#new-election-yes');
+    await chair.waitForSelector('#msg-manage.error');
+    assert.match(await chair.textContent('#msg-manage'), /erota nykyisestä/);
+    await chair.fill('#new-name', 'Uusi-Kokous');
+    await chair.fill('#new-rounds', '2');
+    await chair.click('#new-election');
+    await chair.click('#new-election-yes');
+    await chair.waitForSelector('#msg-manage.ok');
+    const st = await s.state();
+    assert.equal(st.election, 'uusi-kokous');
+    assert.equal(st.rounds.length, 2);
+    assert.deepEqual(st.codes, { regular: 0, restricted: 0 });
+    // Puheenjohtaja pysyy kirjautuneena uudella salaisuudella, ja äänestäjän sivu palaa alkuun.
+    assert.equal((await s.call('/admin/ping', {}, fresh)).ok, true);
+    await pages.voter0.waitForSelector('#code');
+  });
 });

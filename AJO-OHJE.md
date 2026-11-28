@@ -9,7 +9,9 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
    (komennot README:ssä) ja kirjaa commitin ja tiivisteen muistiin.
 2. **Workerin versio.** Ylläpitäjä näyttää Cloudflaren Deployments-näkymästä, että
    live-versio on rakennettu samasta commitista.
-3. Ylläpitäjä antaa hallintasalaisuuden puheenjohtajalle.
+3. Ylläpitäjä antaa hallintasalaisuuden puheenjohtajalle. Puheenjohtaja aloittaa näkymässä
+   `#/kokous` (Puheenjohtaja → Kokouksen hallinta) **uuden kokouksen** ja voi vaihtaa
+   salaisuuden omakseen. Edellisen kokouksen aineisto ladataan talteen sitä ennen.
 4. Varaa kaksi kulhoa: **tavalliset** ja **rajoitetut** koodit.
 
 ## Kokouksen alussa
@@ -94,3 +96,4 @@ Uusittu kierros ajetaan seuraavana vapaana kierroksena; suljettua kierrosta ei v
 20. Tarkastaja toistaa tiivistevertailun ja Workerin versiotarkistuksen.
 21. Koodien jakaja hävittää ylijääneet laput ja kansion `koodit/`.
 22. Pöytäkirjaan: commit, sivun tiiviste, kierrosten tulokset ja lukumäärät sekä mahdolliset uusinnat.
+23. Puheenjohtaja lataa **kokouksen aineiston** (Kokouksen hallinta) pöytäkirjan liitteeksi.

@@ -4,7 +4,7 @@
 import WORDS_TXT from '../../wordlist/fi-7776.txt';
 import * as P from './protocol.js';
 import {
-  unb64, codeWords, codeString, codeCheck, codeAuth, randomCode, num39, wordsOfNum, numOfWords, ticketNum, fingerprintOf,
+  unb64, codeWords, codeString, codeCheck, codeAuth, randomCode, randomWords, num39, wordsOfNum, numOfWords, ticketNum, fingerprintOf,
   CODE_WORDS, MAX_OPTIONS,
 } from '../shared/util.js';
 
@@ -85,6 +85,9 @@ const ERRORS = {
   teller_registered: 'Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.',
   teller_confirmed: 'Tämän ääntenlaskijan avaimet on jo vahvistettu.',
   wrong_key: 'Avain ei vastaa palvelimelle rekisteröityä avainta.',
+  weak_secret: 'Hallintasalaisuudessa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.',
+  bad_name: 'Kokouksen nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja, 3–40 merkkiä.',
+  same_name: 'Uuden kokouksen nimen pitää erota nykyisestä.',
   bad_request: 'Virheellinen pyyntö.',
   internal: 'Palvelimen virhe.',
 };
@@ -682,7 +685,58 @@ function chairPanel(r) {
     parts.push(h('div', { class: 'cmd' }, h('p', { class: 'muted' }, 'Näytä aiempi kierros:'),
       h('div', { class: 'row' }, closed.map((x) => h('button', { class: x.n === r?.n ? 'chip on' : 'chip', onclick: () => { G.form.stage = x.n; act(async () => {}); } }, String(x.n))))));
   }
+  parts.push(manageBox(active));
   return h('section', { class: 'card', id: 'chair' }, parts);
+}
+
+// Kokouksen hallinta: aineiston lataus, salaisuuden vaihto ja uusi kokous.
+function manageBox(active) {
+  const st = G.st;
+  if (!G.form.manage) return h('div', { class: 'cmd' }, h('button', { class: 'ghost', id: 'manage-open', onclick: () => { G.form.manage = true; render(); } }, 'Kokouksen hallinta'));
+  const f = (G.form.mg ||= { secret: '', name: '', rounds: '20' });
+  const set = (k) => (e) => { f[k] = e.target.value; };
+  return h('div', { class: 'cmd', id: 'manage' },
+    h('h3', {}, `Kokouksen hallinta (${st.election})`),
+    message('manage'),
+
+    h('p', { class: 'muted' }, 'Aineisto sisältää kaiken julkisen: kierrosten sisällön, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Sillä laskennan voi toistaa myöhemmin.'),
+    h('button', { class: 'ghost', id: 'export', disabled: G.busy, onclick: () => act(async () => {
+      const boards = {};
+      for (const r of st.rounds.filter((x) => x.phase !== 'new')) boards[r.n] = await api(`/board?round=${r.n}`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ votery: 1, state: await api('/state'), boards }, null, 1)], { type: 'application/json' }));
+      const a = h('a', { href: url, download: `votery-${st.election}.json` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }) }, 'Lataa kokouksen aineisto'),
+
+    h('label', { for: 'new-secret' }, 'Uusi hallintasalaisuus (vähintään 16 merkkiä, ei ä, ö, å eikä välilyöntejä)'),
+    h('div', { class: 'row' },
+      h('input', { id: 'new-secret', type: 'text', value: f.secret, oninput: set('secret'), autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }),
+      h('button', { class: 'ghost', id: 'secret-random', onclick: () => { f.secret = randomWords(LIST, 12).filter((w) => /^[a-z]+$/.test(w)).slice(0, 6).join('-'); render(); } }, 'Arvo')),
+    h('p', { class: 'muted' }, 'Kirjoita salaisuus muistiin ennen vaihtoa. Vanha lakkaa kelpaamasta heti.'),
+    confirmButton('secret-set', 'Vaihda hallintasalaisuus', 'Vahvista: vaihda salaisuus', () => act(async () => {
+      const res = await admin('secret', { secret: f.secret }, 'manage');
+      if (!res.ok) return;
+      sessionStorage.setItem('votery-admin', f.secret);
+      f.secret = '';
+      setMsg('manage', 'Hallintasalaisuus on vaihdettu.', 'ok');
+    }), 'primary'),
+
+    h('h3', {}, 'Aloita uusi kokous'),
+    h('p', { class: 'note alarm' }, 'Tämä poistaa pysyvästi nykyisen kokouksen koodit, äänet, tulokset ja ääntenlaskijoiden avaimet. Lataa aineisto ensin, jos sitä tarvitaan pöytäkirjaan.'),
+    h('label', { for: 'new-name' }, 'Uuden kokouksen nimi, esimerkiksi syyskokous-2026'),
+    h('input', { id: 'new-name', type: 'text', value: f.name, oninput: (e) => { f.name = e.target.value = e.target.value.toLowerCase(); }, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '40' }),
+    h('label', { for: 'new-rounds' }, 'Esiluotavien kierrosten määrä'),
+    h('input', { id: 'new-rounds', type: 'number', min: '1', max: '99', inputmode: 'numeric', value: f.rounds, oninput: set('rounds') }),
+    active ? h('p', { class: 'muted' }, 'Sulje kesken oleva kierros ensin.')
+      : confirmButton('new-election', 'Aloita uusi kokous', `Vahvista: poista kokous ${st.election} ja aloita uusi`, () => act(async () => {
+        const res = await admin('new-election', { name: f.name.trim(), rounds: parseInt(f.rounds, 10) }, 'manage');
+        if (!res.ok) return;
+        G.form = { chairOpen: true, manage: true };
+        setMsg('manage', `Uusi kokous ${res.election} on aloitettu. Ääntenlaskijat luovat avaimet ja koodit luodaan uudelleen.`, 'ok');
+      })));
 }
 
 // --- Ääntenlaskija ---------------------------------------------------------

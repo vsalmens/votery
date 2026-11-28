@@ -158,12 +158,21 @@ komentoriviltä: `npx wrangler deployments list`.
 
 ## Käyttöönotto
 
-1. **Worker.** Yhdistä tämä repo Cloudflaren Workers Buildsiin (Workers & Pages →
-   Create → Import a repository, deploy command `npx wrangler deploy`). Aseta
-   hallintasalaisuus, vähintään 16 merkkiä:
+1. **Worker (kerran).** Yhdistä tämä repo Cloudflaren Workers Buildsiin (Workers &
+   Pages → votery → Settings → Build → Connect, deploy command `npx wrangler deploy`).
+   Aseta ylläpitäjän varasalaisuus, vähintään 16 merkkiä:
    `npx wrangler secret put ADMIN_SECRET`
-2. **Kokouksen tunniste.** `wrangler.jsonc`: `ELECTION` (uusi arvo = uusi tyhjä
-   tietokanta) ja `ROUNDS` (esiluotujen kierrosten määrä, oletus 20).
+2. **Kaikki muu tehdään sivulta**, näkymässä `#/kokous` kohdassa Puheenjohtaja →
+   Kokouksen hallinta:
+   - **Vaihda hallintasalaisuus.** Sivulta asetettu salaisuus korvaa edellisen sivulta
+     asetetun. Workerin `ADMIN_SECRET` kelpaa aina, joten se on ylläpitäjän varakeino,
+     jos puheenjohtajan salaisuus unohtuu.
+   - **Aloita uusi kokous.** Poistaa pysyvästi edellisen kokouksen koodit, äänet,
+     tulokset ja avaimet ja luo tyhjät kierrokset. Uuden nimen pitää erota edellisestä.
+   - **Lataa kokouksen aineisto.** JSON-tiedosto, jossa on kaikki julkinen tieto
+     laskennan toistamiseen. Lataa se pöytäkirjan liitteeksi ennen uutta kokousta.
+
+   `wrangler.jsonc`:n `ELECTION` ja `ROUNDS` ovat vain aivan ensimmäisen kokouksen alkuarvot.
 3. **Sivu.** `config.json`: Workerin osoite. Aja `npm run build` ja commitoi
    `index.html`. GitHub Pages julkaisee haaran `main` juuresta; `.nojekyll` on repossa.
 4. **Koodit kokouksen alussa:** näkymässä `#/koodit` annetaan määrät ja luodaan

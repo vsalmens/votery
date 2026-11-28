@@ -23,7 +23,7 @@ const CORS = {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const stub = env.ELECTION_DO.get(env.ELECTION_DO.idFromName(env.ELECTION || 'default'));
+    const stub = env.ELECTION_DO.get(env.ELECTION_DO.idFromName('votery'));
     return stub.fetch(request);
   },
 };
@@ -78,11 +78,19 @@ export class Election extends DurableObject {
       CREATE TABLE IF NOT EXISTS votes(round INTEGER NOT NULL, ticket TEXT NOT NULL, prefix TEXT NOT NULL,
         bsig TEXT NOT NULL, ct TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY(round, ticket)) WITHOUT ROWID;
     `);
-    if (!this.meta('salt')) {
-      this.setMeta('salt', b64(crypto.getRandomValues(new Uint8Array(16))));
-      const n = Math.min(Math.max(parseInt(env.ROUNDS || '20', 10) || 20, 1), 99);
-      for (let i = 1; i <= n; i++) this.sql.exec(`INSERT INTO rounds(n, phase) VALUES (?, 'new')`, i);
-    }
+    if (!this.meta('salt')) this.begin(env.ELECTION || 'default', parseInt(env.ROUNDS || '20', 10) || 20);
+  }
+
+  // Aloittaa tyhjän kokouksen: uusi suola ja esiluodut kierrokset.
+  begin(name, rounds) {
+    this.setMeta('election', name);
+    this.setMeta('salt', b64(crypto.getRandomValues(new Uint8Array(16))));
+    const n = Math.min(Math.max(rounds, 1), 99);
+    for (let i = 1; i <= n; i++) this.sql.exec(`INSERT INTO rounds(n, phase) VALUES (?, 'new')`, i);
+  }
+
+  election() {
+    return this.meta('election') || this.election();
   }
 
   meta(k) {
@@ -117,6 +125,8 @@ export class Election extends DurableObject {
         case '/teller/register': return json(this.tellerRegister(body));
         case '/teller/release': return json(await this.tellerRelease(body));
         case '/admin/ping': return json({ ok: true });
+        case '/admin/secret': return json(await this.setSecret(body));
+        case '/admin/new-election': return json(this.newElection(body));
         case '/admin/codes': return json(this.addCodes(body));
         case '/admin/teller-confirm': return json(await this.tellerConfirm(body));
         case '/admin/teller-reset': return json(this.tellerReset(body));
@@ -134,11 +144,36 @@ export class Election extends DurableObject {
   }
 
   async requireAdmin(request) {
-    const secret = this.env.ADMIN_SECRET;
-    const given = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
-    if (!secret || secret.length < 16) fail(503, 'admin_not_configured');
-    const [a, b] = await Promise.all([sha256(enc.encode(secret)), sha256(enc.encode(given))]);
-    if (b64(a) !== b64(b)) fail(401, 'unauthorized');
+    // Kelpaa sivulta asetettu salaisuus (tiiviste meta-taulussa) tai ylläpitäjän
+    // varakeino, Workerin salaisuus ADMIN_SECRET.
+    const env = this.env.ADMIN_SECRET && this.env.ADMIN_SECRET.length >= 16 ? this.env.ADMIN_SECRET : null;
+    const stored = this.meta('admin_hash');
+    if (!env && !stored) fail(503, 'admin_not_configured');
+    const given = b64(await sha256(enc.encode((request.headers.get('Authorization') || '').replace(/^Bearer /, ''))));
+    const envHash = env ? b64(await sha256(enc.encode(env))) : null;
+    if (given !== stored && given !== envHash) fail(401, 'unauthorized');
+  }
+
+  // Hallintasalaisuuden vaihto sivulta. Vanha sivulta asetettu salaisuus lakkaa kelpaamasta.
+  async setSecret({ secret }) {
+    // Vain ASCII: salaisuus kulkee HTTP-otsakkeessa, jossa muut merkit eivät ole luotettavia.
+    if (typeof secret !== 'string' || !/^[\x21-\x7e]{16,200}$/.test(secret)) fail(400, 'weak_secret');
+    this.setMeta('admin_hash', b64(await sha256(enc.encode(secret))));
+    return { ok: true };
+  }
+
+  // Uusi kokous sivulta: tyhjentää kaiken paitsi hallintasalaisuuden.
+  newElection({ name, rounds = 20 }) {
+    if (typeof name !== 'string' || !/^[a-z0-9åäö][a-z0-9åäö-]{2,39}$/.test(name)) fail(400, 'bad_name');
+    if (!Number.isInteger(rounds) || rounds < 1 || rounds > 99) fail(400, 'bad_request');
+    if (name === this.election()) fail(409, 'same_name'); // selaimen tallennus on kokouskohtainen
+    if (this.sql.exec(`SELECT n FROM rounds WHERE phase IN ('tickets', 'voting')`).toArray().length) fail(409, 'round_active');
+    const admin = this.meta('admin_hash');
+    this.sql.exec('DELETE FROM votes; DELETE FROM used; DELETE FROM codes; DELETE FROM rounds; DELETE FROM meta;');
+    this.keys.clear();
+    if (admin) this.setMeta('admin_hash', admin);
+    this.begin(name, rounds);
+    return { ok: true, election: name };
   }
 
   // --- Julkinen tila ------------------------------------------------------
@@ -159,7 +194,7 @@ export class Election extends DurableObject {
       };
     }
     return {
-      election: this.env.ELECTION || 'default',
+      election: this.election(),
       salt: this.meta('salt'),
       codes: { regular: kinds[0] || 0, restricted: kinds[1] || 0 },
       tellers,
@@ -350,7 +385,7 @@ export class Election extends DurableObject {
     if (options.some((o) => typeof o !== 'string' || !o.trim() || o.length > 120) || new Set(options).size !== options.length) fail(400, 'bad_content');
     if (!Number.isInteger(k) || k < 1 || k > options.length) fail(400, 'bad_content');
 
-    const content = contentString({ election: this.env.ELECTION || 'default', round: n, question, options, k, restricted: !!restricted });
+    const content = contentString({ election: this.election(), round: n, question, options, k, restricted: !!restricted });
     const chash = b64(await sha256(enc.encode(content)));
     const pair = await this.suite.generateKey({ publicExponent: Uint8Array.from([1, 0, 1]), modulusLength: 2048 });
     const pub = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.publicKey));

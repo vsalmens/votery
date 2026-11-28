@@ -7,8 +7,9 @@
   // Ei lokitusta: pyyntöjen sisältöä tai osoitteita ei tallenneta.
   "observability": { "enabled": false },
   "vars": {
-    // Kokouksen tunniste. Uusi arvo = uusi, tyhjä tietokanta.
-    "ELECTION": "harjoitus-2",
+    // Vain ensimmäisen kokouksen alkuarvot. Uusi kokous aloitetaan sivulta
+    // (Kokous -> Puheenjohtaja -> Kokouksen hallinta).
+    "ELECTION": "harjoitus-3",
     "ROUNDS": "20"
   },
   "durable_objects": {
