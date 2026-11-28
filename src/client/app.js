@@ -533,7 +533,8 @@ function voterExtras(r) {
       h('p', { class: 'muted' }, 'Tarkiste ei paljasta koodia. Esteellinen voi sen avulla osoittaa, ettei hänen koodiaan ole käytetty.')) : null,
     h('div', { class: 'row' },
       code ? h('button', { class: 'ghost', id: 'show-check', onclick: () => { G.form.showCheck = !G.form.showCheck; render(); } }, G.form.showCheck ? 'Piilota tarkiste' : 'Näytä koodini tarkiste') : null,
-      h('a', { class: 'button ghost', href: '#/kokous' }, 'Tulos ja kaikki äänet')));
+      // Kesken olevalla kierroksella ei ole tulosta katsottavana.
+      activeRound() ? null : h('a', { class: 'button ghost', href: '#/kokous' }, 'Tulos ja kaikki äänet')));
 }
 
 // Äänestäjän oma näkymä suljetusta kierroksesta: tulos ja oma ääni, ei muiden rivejä.
