@@ -86,6 +86,30 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     }
   });
 
+  await t.test('ääntenlaskijan avaimet säilyvät: toinen välilehti ja äänestysnäkymässä käynti', async () => {
+    const p = pages.tellerA;
+    const before = (await storage(p)).local['votery:testi:teller-A'];
+    assert.ok(before);
+    // Sama selain, uusi välilehti: näkyy laskijan A näkymä, ei roolin valintaa.
+    const tab = await p.context().newPage();
+    await tab.goto(`${base}#/laskija`);
+    await tab.waitForSelector('#teller-ready');
+    assert.equal(await tab.locator('#slot-A').count(), 0);
+    assert.equal(await tab.locator('#slot-B').count(), 0, 'B on jo valittu toisella laitteella');
+    await tab.close();
+    // Käynti äänestysnäkymässä ja takaisin ei hävitä avaimia.
+    await p.click('footer a[href="#/"]');
+    await p.waitForSelector('#code');
+    await p.click('footer a[href="#/laskija"]');
+    await p.waitForSelector('#teller-ready');
+    assert.equal((await storage(p)).local['votery:testi:teller-A'], before);
+    // Selain ilman avaimia, kun molemmat on jo valittu: selvä ilmoitus.
+    const other = await open('stranger', '#/laskija');
+    await other.waitForSelector('#teller-nokeys');
+    await other.context().close();
+    delete pages.stranger;
+  });
+
   await t.test('puheenjohtaja avaa kierroksen ja sisältö lukittuu', async () => {
     await chair.fill('#q', 'Kuka valitaan puheenjohtajaksi?');
     await chair.fill('#opts', 'Aino\nVäinö\nKerttu');

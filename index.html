@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qruigAlz991BC0HAaA4MGRNlsxAbt3rhjqm3eXtOtmw=' 'wasm-unsafe-eval'; style-src 'sha256-KwJ8lHvtYZFN1YVg2TWxEcvXv3KV/tcjaEptqGnTsbA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AsSkNHBn+fC5o9FSII556jcW9MLyNPzjegf6MKKibr4=' 'wasm-unsafe-eval'; style-src 'sha256-KwJ8lHvtYZFN1YVg2TWxEcvXv3KV/tcjaEptqGnTsbA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -7039,7 +7039,6 @@ npm ci && npm run verify`),
         ) : h2("p", { class: "muted" }, "Yhtään kierrosta ei ole vielä avattu."),
         h2("p", { class: "muted" }, "Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.")
       ),
-      sourceBox(),
       opened.map((r2) => {
         const b2 = G2.boards[r2.n];
         return h2(
@@ -7056,7 +7055,8 @@ npm ci && npm run verify`),
             u2.kind === 1 ? h2("span", { class: "tag" }, "rajoitettu") : null
           ))) : null
         );
-      })
+      }),
+      sourceBox()
     ];
   }
   var secret = () => sessionStorage.getItem("votery-admin") || "";
@@ -7317,90 +7317,82 @@ npm ci && npm run verify`),
   }
   function tellerView() {
     const st2 = G2.st;
-    const slot = load("teller-slot");
+    const held = ["A", "B"].filter((s2) => load(`teller-${s2}`));
     const makeKeys = (sl) => act(async () => {
+      if (load(`teller-${sl}`)) return;
       const made = await tellerKeys(st2.rounds.length, LIST);
       save(`teller-${sl}`, made);
       const res = await api("/teller/register", { slot: sl, pubs: made.map((k2) => k2.pub) });
-      if (res.error) {
+      if (res.error === "network") {
+        setMsg("teller", "Yhteys katkesi avaimia vietäessä. Tila tarkistetaan hetken päästä.");
+      } else if (res.error) {
         save(`teller-${sl}`, null);
-        save("teller-slot", null);
         setMsg("teller", errText(res.error));
       } else setMsg("teller", null);
     });
-    if (!slot) {
+    const choose = ["A", "B"].filter((s2) => !held.includes(s2)).map((s2) => st2.tellers[s2].registered ? h2("p", { class: "note ok", id: `slot-${s2}-taken` }, `Ääntenlaskija ${s2} on jo valittu toisella laitteella${st2.tellers[s2].confirmed ? " ja puheenjohtaja on vahvistanut avaimet" : ""}.`) : h2("button", { class: held.length ? "ghost" : "primary", id: `slot-${s2}`, disabled: G2.busy, onclick: () => makeKeys(s2) }, `Olen ääntenlaskija ${s2}`));
+    if (!held.length) {
       return h2(
         "section",
         { class: "card" },
         h2("h2", {}, "Ääntenlaskija"),
         h2("p", {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st2.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
-        h2("p", { class: "note info" }, "Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avain katoaa, kierros joudutaan uusimaan."),
+        h2("p", { class: "note info" }, "Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi Zoomin tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole."),
         message("teller"),
-        ["A", "B"].map((s2) => st2.tellers[s2].registered ? h2("p", { class: "note ok", id: `slot-${s2}-taken` }, `Ääntenlaskija ${s2} on jo valittu toisella laitteella${st2.tellers[s2].confirmed ? " ja puheenjohtaja on vahvistanut avaimet" : ""}.`) : h2("button", { class: "primary", id: `slot-${s2}`, disabled: G2.busy, onclick: () => {
-          save("teller-slot", s2);
-          makeKeys(s2);
-        } }, `Olen ääntenlaskija ${s2}`)),
-        st2.tellers.A.registered && st2.tellers.B.registered ? h2("p", { class: "muted" }, "Molemmat ääntenlaskijat on jo valittu. Jos laskija vaihtuu, puheenjohtaja hylkää ensin vanhat avaimet.") : null
+        choose,
+        st2.tellers.A.registered && st2.tellers.B.registered ? h2("p", { class: "note alarm", id: "teller-nokeys" }, "Molemmat ääntenlaskijat on jo valittu, mutta tällä selaimella ei ole kummankaan avaimia. Jos olet ääntenlaskija, avaa sivu samalla laitteella ja selaimella, jolla valitsit roolisi. Jos avaimet ovat kadonneet, kerro puheenjohtajalle.") : null
       );
     }
+    return [
+      held.length > 1 ? h2("p", { class: "note alarm", id: "teller-both" }, "Tällä laitteella on molempien ääntenlaskijoiden avaimet. Se sopii kokeiluun, mutta oikeassa kokouksessa laskijoilla pitää olla eri laitteet.") : null,
+      message("teller"),
+      held.map((slot) => tellerCard(slot, held.length > 1 ? `-${slot}` : "")),
+      held.length < 2 && choose.length ? h2("section", { class: "card quiet" }, choose) : null
+    ];
+  }
+  function tellerCard(slot, sfx) {
+    const st2 = G2.st;
     const col = slot === "A" ? "a" : "b";
     const keys = load(`teller-${slot}`);
     const t2 = st2.tellers[slot];
-    if (!keys) {
-      return h2(
-        "section",
-        { class: "card" },
-        h2("h2", {}, `Ääntenlaskija ${slot}`),
-        h2("p", {}, "Avainten luonti jäi kesken. Yritä uudelleen tai vaihda roolia."),
-        message("teller"),
-        h2(
-          "div",
-          { class: "row" },
-          h2("button", { class: "primary", id: "make-keys", disabled: G2.busy, onclick: () => makeKeys(slot) }, "Luo avaimet"),
-          h2("button", { class: "ghost", onclick: () => {
-            save("teller-slot", null);
-            render();
-          } }, "Vaihda roolia")
-        )
-      );
-    }
     const mine = (r2) => r2[`${col}Pub`] === keys[r2.n - 1]?.pub;
     const pending = st2.rounds.filter((r2) => r2.phase === "new");
     const mismatch = st2.rounds.filter((r2) => r2[`${col}Pub`] && r2.phase === "new" && !mine(r2));
+    const waiting = !t2.registered && !st2.rounds.some(mine);
     return [
       h2(
         "section",
         { class: "card" },
         h2("h2", {}, `Ääntenlaskija ${slot}`),
-        mismatch.length || pending.length && !pending.some(mine) ? h2("p", { class: "note alarm", id: "teller-mismatch" }, "Palvelimella on eri avaimet kuin tällä laitteella. Ilmoita puheenjohtajalle: avaimet pitää hylätä ja luoda uudelleen.") : h2(
+        waiting ? h2("p", { class: "note info" }, "Avaimet on luotu tälle laitteelle, mutta palvelin ei ole vielä vahvistanut saaneensa niitä.") : mismatch.length || pending.length && !pending.some(mine) ? h2("p", { class: "note alarm", id: `teller-mismatch${sfx}` }, "Palvelimella on eri avaimet kuin tällä laitteella. Ilmoita puheenjohtajalle: avaimet pitää hylätä ja luoda uudelleen.") : h2(
           "div",
-          { class: "note ok", id: "teller-ready" },
+          { class: "note ok", id: `teller-ready${sfx}` },
           h2("p", {}, "Avaimesi ovat palvelimella. Lue tämä tunniste ääneen puheenjohtajalle:"),
-          h2("p", { class: "words big", id: "teller-fp" }, words3(G2.fp?.[slot])),
+          h2("p", { class: "words big", id: `teller-fp${sfx}` }, words3(G2.fp?.[slot])),
           h2("p", { class: "muted" }, t2.confirmed ? "Puheenjohtaja on vahvistanut avaimet." : "Odottaa puheenjohtajan vahvistusta.")
         ),
-        h2("p", { class: "muted" }, "Pidä tämä laite ja selain tallessa kokouksen loppuun. Äänet ovat kahden lukon takana, ja sinulla on toisen avain. Lukon voi avata vasta, kun kierros on suljettu; avaaminen julkaisee kierroksen avaimen, jotta äänet voidaan laskea."),
-        message("teller")
+        h2("p", { class: "muted" }, "Pidä tämä laite ja selain tallessa kokouksen loppuun. Äänet ovat kahden lukon takana, ja sinulla on toisen avain. Lukon voi avata vasta, kun kierros on suljettu; avaaminen julkaisee kierroksen avaimen, jotta äänet voidaan laskea.")
       ),
       h2(
         "section",
         { class: "card" },
-        h2("h3", {}, "Kierrokset"),
+        h2("h3", {}, `Kierrokset (${slot})`),
         h2("table", { class: "list" }, st2.rounds.filter((r2) => r2.phase !== "new").map((r2) => {
           const released = !!r2[`${col}Priv`];
-          const id = `release-${r2.n}`;
+          const id = `release-${r2.n}${sfx}`;
+          const k2 = keys[r2.n - 1];
           return h2(
             "tr",
             {},
             h2("td", {}, `Kierros ${r2.n}`),
             h2("td", { class: "muted" }, PHASES[r2.phase]),
-            h2("td", {}, !mine(r2) ? h2("span", { class: "muted" }, "ei tämän laitteen avain") : released ? h2("span", { class: "tag ok", id: `released-${r2.n}` }, "lukko avattu") : r2.phase !== "closed" ? h2("button", { class: "ghost", id, disabled: true }, "Avaa lukko") : [
-              G2.form.showKey === r2.n ? h2("p", { class: "words big", id: `keywords-${r2.n}` }, keys[r2.n - 1].words.join(" ")) : h2("button", { class: "ghost", id: `show-${r2.n}`, onclick: () => {
-                G2.form.showKey = r2.n;
+            h2("td", {}, released ? h2("span", { class: "tag ok", id: `released-${r2.n}${sfx}` }, "lukko avattu") : !mine(r2) ? h2("span", { class: "muted" }, "ei tämän laitteen avain") : r2.phase !== "closed" ? h2("button", { class: "ghost", id, disabled: true }, "Avaa lukko") : [
+              G2.form.showKey === id && k2.words ? h2("p", { class: "words big", id: `keywords-${r2.n}${sfx}` }, k2.words.join(" ")) : k2.words ? h2("button", { class: "ghost", id: `show-${r2.n}${sfx}`, onclick: () => {
+                G2.form.showKey = id;
                 render();
-              } }, "Näytä avainsanat"),
+              } }, "Näytä avainsanat") : null,
               confirmButton(id, "Avaa lukko", `Vahvista: avaa kierroksen ${r2.n} lukko`, () => act(async () => {
-                const res = await api("/teller/release", { round: r2.n, slot, priv: keys[r2.n - 1].priv });
+                const res = await api("/teller/release", { round: r2.n, slot, priv: k2.priv });
                 setMsg("teller", res.error ? errText(res.error) : null);
               }), "primary")
             ])

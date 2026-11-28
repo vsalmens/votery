@@ -605,7 +605,6 @@ function auditorView() {
             h('td', {}, r.present ?? '–'), h('td', {}, r.tickets), h('td', {}, used ?? '–'), h('td', {}, r.votes), h('td', {}, r.bad));
         })) : h('p', { class: 'muted' }, 'Yhtään kierrosta ei ole vielä avattu.'),
       h('p', { class: 'muted' }, 'Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.')),
-    sourceBox(),
     opened.map((r) => {
       const b = G.boards[r.n];
       return h('section', { class: 'card' },
@@ -616,6 +615,7 @@ function auditorView() {
         b ? h('ul', { class: 'checks', 'data-round': r.n }, b.used.map((u) => h('li', { class: u.chk === target ? 'used' : '' },
           h('span', { class: 'words' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
     }),
+    sourceBox(),
   ];
 }
 
@@ -815,70 +815,77 @@ function manageBox(active) {
 
 // --- Ääntenlaskija ---------------------------------------------------------
 
+// Rooli määräytyy siitä, minkä laskijan avaimet tällä laitteella on. Avaimia ei
+// koskaan kirjoiteta yli eikä poisteta, jos ne on kerran saatu palvelimelle.
 function tellerView() {
   const st = G.st;
-  const slot = load('teller-slot');
-  // Luo avaimet kaikille kierroksille ja vie julkiset avaimet palvelimelle.
+  const held = ['A', 'B'].filter((s) => load(`teller-${s}`));
   const makeKeys = (sl) => act(async () => {
+    if (load(`teller-${sl}`)) return; // olemassa olevia avaimia ei korvata
     const made = await P.tellerKeys(st.rounds.length, LIST);
     save(`teller-${sl}`, made); // tallennetaan ennen rekisteröintiä
     const res = await api('/teller/register', { slot: sl, pubs: made.map((k) => k.pub) });
-    if (res.error) {
-      save(`teller-${sl}`, null);
-      save('teller-slot', null);
+    if (res.error === 'network') {
+      // Pyyntö saattoi mennä perille: avaimet pidetään, tila selviää seuraavasta päivityksestä.
+      setMsg('teller', 'Yhteys katkesi avaimia vietäessä. Tila tarkistetaan hetken päästä.');
+    } else if (res.error) {
+      save(`teller-${sl}`, null); // palvelin ei ottanut näitä avaimia vastaan
       setMsg('teller', errText(res.error));
     } else setMsg('teller', null);
   });
-  if (!slot) {
-    // Rooli on varattu heti, kun sen avaimet ovat palvelimella: toinen laskija näkee sen tästä.
+  const choose = ['A', 'B'].filter((s) => !held.includes(s)).map((s) => (st.tellers[s].registered
+    ? h('p', { class: 'note ok', id: `slot-${s}-taken` }, `Ääntenlaskija ${s} on jo valittu toisella laitteella${st.tellers[s].confirmed ? ' ja puheenjohtaja on vahvistanut avaimet' : ''}.`)
+    : h('button', { class: held.length ? 'ghost' : 'primary', id: `slot-${s}`, disabled: G.busy, onclick: () => makeKeys(s) }, `Olen ääntenlaskija ${s}`)));
+  if (!held.length) {
     return h('section', { class: 'card' }, h('h2', {}, 'Ääntenlaskija'),
       h('p', {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
-      h('p', { class: 'note info' }, 'Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avain katoaa, kierros joudutaan uusimaan.'),
+      h('p', { class: 'note info' }, 'Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi Zoomin tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole.'),
       message('teller'),
-      ['A', 'B'].map((s) => (st.tellers[s].registered
-        ? h('p', { class: 'note ok', id: `slot-${s}-taken` }, `Ääntenlaskija ${s} on jo valittu toisella laitteella${st.tellers[s].confirmed ? ' ja puheenjohtaja on vahvistanut avaimet' : ''}.`)
-        : h('button', { class: 'primary', id: `slot-${s}`, disabled: G.busy, onclick: () => { save('teller-slot', s); makeKeys(s); } }, `Olen ääntenlaskija ${s}`))),
-      st.tellers.A.registered && st.tellers.B.registered ? h('p', { class: 'muted' }, 'Molemmat ääntenlaskijat on jo valittu. Jos laskija vaihtuu, puheenjohtaja hylkää ensin vanhat avaimet.') : null);
+      choose,
+      st.tellers.A.registered && st.tellers.B.registered ? h('p', { class: 'note alarm', id: 'teller-nokeys' }, 'Molemmat ääntenlaskijat on jo valittu, mutta tällä selaimella ei ole kummankaan avaimia. Jos olet ääntenlaskija, avaa sivu samalla laitteella ja selaimella, jolla valitsit roolisi. Jos avaimet ovat kadonneet, kerro puheenjohtajalle.') : null);
   }
+  return [
+    held.length > 1 ? h('p', { class: 'note alarm', id: 'teller-both' }, 'Tällä laitteella on molempien ääntenlaskijoiden avaimet. Se sopii kokeiluun, mutta oikeassa kokouksessa laskijoilla pitää olla eri laitteet.') : null,
+    message('teller'),
+    held.map((slot) => tellerCard(slot, held.length > 1 ? `-${slot}` : '')),
+    held.length < 2 && choose.length ? h('section', { class: 'card quiet' }, choose) : null,
+  ];
+}
+
+function tellerCard(slot, sfx) {
+  const st = G.st;
   const col = slot === 'A' ? 'a' : 'b';
   const keys = load(`teller-${slot}`);
   const t = st.tellers[slot];
-  if (!keys) {
-    // Tänne päädytään vain, jos avainten luonti keskeytyi.
-    return h('section', { class: 'card' }, h('h2', {}, `Ääntenlaskija ${slot}`),
-      h('p', {}, 'Avainten luonti jäi kesken. Yritä uudelleen tai vaihda roolia.'),
-      message('teller'),
-      h('div', { class: 'row' },
-        h('button', { class: 'primary', id: 'make-keys', disabled: G.busy, onclick: () => makeKeys(slot) }, 'Luo avaimet'),
-        h('button', { class: 'ghost', onclick: () => { save('teller-slot', null); render(); } }, 'Vaihda roolia')));
-  }
   const mine = (r) => r[`${col}Pub`] === keys[r.n - 1]?.pub;
   const pending = st.rounds.filter((r) => r.phase === 'new');
   const mismatch = st.rounds.filter((r) => r[`${col}Pub`] && r.phase === 'new' && !mine(r));
+  const waiting = !t.registered && !st.rounds.some(mine);
   return [
     h('section', { class: 'card' }, h('h2', {}, `Ääntenlaskija ${slot}`),
-      mismatch.length || (pending.length && !pending.some(mine))
-        ? h('p', { class: 'note alarm', id: 'teller-mismatch' }, 'Palvelimella on eri avaimet kuin tällä laitteella. Ilmoita puheenjohtajalle: avaimet pitää hylätä ja luoda uudelleen.')
-        : h('div', { class: 'note ok', id: 'teller-ready' },
-          h('p', {}, 'Avaimesi ovat palvelimella. Lue tämä tunniste ääneen puheenjohtajalle:'),
-          h('p', { class: 'words big', id: 'teller-fp' }, words3(G.fp?.[slot])),
-          h('p', { class: 'muted' }, t.confirmed ? 'Puheenjohtaja on vahvistanut avaimet.' : 'Odottaa puheenjohtajan vahvistusta.')),
-      h('p', { class: 'muted' }, 'Pidä tämä laite ja selain tallessa kokouksen loppuun. Äänet ovat kahden lukon takana, ja sinulla on toisen avain. Lukon voi avata vasta, kun kierros on suljettu; avaaminen julkaisee kierroksen avaimen, jotta äänet voidaan laskea.'),
-      message('teller')),
-    h('section', { class: 'card' }, h('h3', {}, 'Kierrokset'),
+      waiting ? h('p', { class: 'note info' }, 'Avaimet on luotu tälle laitteelle, mutta palvelin ei ole vielä vahvistanut saaneensa niitä.')
+        : mismatch.length || (pending.length && !pending.some(mine))
+          ? h('p', { class: 'note alarm', id: `teller-mismatch${sfx}` }, 'Palvelimella on eri avaimet kuin tällä laitteella. Ilmoita puheenjohtajalle: avaimet pitää hylätä ja luoda uudelleen.')
+          : h('div', { class: 'note ok', id: `teller-ready${sfx}` },
+            h('p', {}, 'Avaimesi ovat palvelimella. Lue tämä tunniste ääneen puheenjohtajalle:'),
+            h('p', { class: 'words big', id: `teller-fp${sfx}` }, words3(G.fp?.[slot])),
+            h('p', { class: 'muted' }, t.confirmed ? 'Puheenjohtaja on vahvistanut avaimet.' : 'Odottaa puheenjohtajan vahvistusta.')),
+      h('p', { class: 'muted' }, 'Pidä tämä laite ja selain tallessa kokouksen loppuun. Äänet ovat kahden lukon takana, ja sinulla on toisen avain. Lukon voi avata vasta, kun kierros on suljettu; avaaminen julkaisee kierroksen avaimen, jotta äänet voidaan laskea.')),
+    h('section', { class: 'card' }, h('h3', {}, `Kierrokset (${slot})`),
       h('table', { class: 'list' }, st.rounds.filter((r) => r.phase !== 'new').map((r) => {
         const released = !!r[`${col}Priv`];
-        const id = `release-${r.n}`;
+        const id = `release-${r.n}${sfx}`;
+        const k = keys[r.n - 1];
         return h('tr', {},
           h('td', {}, `Kierros ${r.n}`), h('td', { class: 'muted' }, PHASES[r.phase]),
-          h('td', {}, !mine(r) ? h('span', { class: 'muted' }, 'ei tämän laitteen avain')
-            : released ? h('span', { class: 'tag ok', id: `released-${r.n}` }, 'lukko avattu')
+          h('td', {}, released ? h('span', { class: 'tag ok', id: `released-${r.n}${sfx}` }, 'lukko avattu')
+            : !mine(r) ? h('span', { class: 'muted' }, 'ei tämän laitteen avain')
               : r.phase !== 'closed' ? h('button', { class: 'ghost', id, disabled: true }, 'Avaa lukko')
-                : [G.form.showKey === r.n
-                  ? h('p', { class: 'words big', id: `keywords-${r.n}` }, keys[r.n - 1].words.join(' '))
-                  : h('button', { class: 'ghost', id: `show-${r.n}`, onclick: () => { G.form.showKey = r.n; render(); } }, 'Näytä avainsanat'),
+                : [G.form.showKey === id && k.words
+                  ? h('p', { class: 'words big', id: `keywords-${r.n}${sfx}` }, k.words.join(' '))
+                  : k.words ? h('button', { class: 'ghost', id: `show-${r.n}${sfx}`, onclick: () => { G.form.showKey = id; render(); } }, 'Näytä avainsanat') : null,
                 confirmButton(id, 'Avaa lukko', `Vahvista: avaa kierroksen ${r.n} lukko`, () => act(async () => {
-                  const res = await api('/teller/release', { round: r.n, slot, priv: keys[r.n - 1].priv });
+                  const res = await api('/teller/release', { round: r.n, slot, priv: k.priv });
                   setMsg('teller', res.error ? errText(res.error) : null);
                 }), 'primary')]));
       })),
