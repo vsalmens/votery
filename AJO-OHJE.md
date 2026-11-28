@@ -1,11 +1,12 @@
 # Ajo-ohje: suljettu lippuäänestys
 
 Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
-Ääntenlaskija: `#/laskija` · Tarkastaja: `#/tarkastaja`
+Ääntenlaskija: `#/laskija` · Tarkastus: `#/tarkastus`
 
 ## Ennen kokousta (tarkastaja ja ylläpitäjä)
 
-1. **Tiivistevertailu.** Tarkastaja vertaa julkaistun sivun tiivistettä repon commitiin
+1. **Tiivistevertailu.** Näkymän `#/tarkastus` kohta Lähdekoodi näyttää vihreää, kun sivu
+   vastaa repoa; painikkeesta aukeaa ohje käsin vertailuun. Tarkastaja vertaa julkaistun sivun tiivistettä repon commitiin
    (komennot README:ssä) ja kirjaa commitin ja tiivisteen muistiin.
 2. **Workerin versio.** Ylläpitäjä näyttää Cloudflaren Deployments-näkymästä, että
    live-versio on rakennettu samasta commitista.
@@ -82,7 +83,7 @@ tabletti tai läppäri näkösuojan taakse ja sille valvoja.
 | Tilanne | Toiminta |
 |---|---|
 | Joku ilmoittaa: "koodi on jo käytetty" | Keskeytä. Koodi on anastettu tai syötetty toisella laitteella. Jos lippu ei löydy ilmoittajan omalta laitteelta, kierros uusitaan ja hänelle annetaan uusi koodi. |
-| Esteellisyys kierroksella, jota ei merkitty rajoitetuksi | Esteellinen avaa äänestysnäkymästä oman koodinsa tarkisteen. Tarkastaja hakee sen kohdasta `#/tarkastaja`: tarkiste ei saa olla kierroksen käytettyjen listalla. |
+| Esteellisyys kierroksella, jota ei merkitty rajoitetuksi | Esteellinen avaa äänestysnäkymästä oman koodinsa tarkisteen. Tarkastaja hakee sen näkymästä `#/tarkastus`: tarkiste ei saa olla kierroksen käytettyjen listalla. |
 | Tarkiste löytyy listalta, vaikka ei pitäisi | Kierros uusitaan. |
 | Lippuja haettu enemmän kuin läsnäolijoita | Tarkista kirjattu määrä. Jos se on oikein, kierros uusitaan. |
 | Äänestäjän lippu katosi (selain tyhjennetty, laite vaihtui) | Ääni menetetään tältä kierrokselta. Seuraavalla kierroksella sama koodi toimii. |

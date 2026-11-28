@@ -24,7 +24,7 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 |---|---|
 | `…/votery/` | Äänestäjä: koodi, lippu, äänestä, tulostaulu |
 | `…/votery/#/taulu` | Tulostaulu: tulos, lukumäärät, kaikki äänet tunnisteen mukaan |
-| `…/votery/#/tarkastaja` | Tarkastaja: käytettyjen koodien tarkisteet ja haku |
+| `…/votery/#/tarkastus` | Tarkastus: onko koodia käytetty, lukumäärät kierroksittain, sivun vertailu repon lähdekoodiin |
 | `…/votery/#/kokous` | Heijastettava yhteinen näkymä ja puheenjohtajan komennot |
 | `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja lukon avaaminen |
 | `…/votery/#/yhteislaite` | Kokoustilan yhteinen laite kännykättömille: yksi käynti lipunhaun aikana |
@@ -148,6 +148,10 @@ Commitoitu sivu vastaan lähdekoodi (toistettava build, lukitut riippuvuudet):
 npm ci
 npm run verify
 ```
+
+Näkymä `#/tarkastus` tekee ensimmäisen vertailun selaimessa ja näyttää tuloksen vihreänä
+tai punaisena. Se on mukavuustarkistus: väärennetty sivu voisi näyttää vihreää, joten
+riippumaton vertailu tehdään yllä olevilla komennoilla.
 
 Selaimessa saman voi tehdä tallentamalla sivun lähteen (ei "koko sivua") ja
 laskemalla tiedoston tiivisteen.

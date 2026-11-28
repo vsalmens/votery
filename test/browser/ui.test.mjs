@@ -17,11 +17,13 @@ const pages = {};
 before(async () => {
   s = await startServer({ rounds: 3 });
   const out = join(mkdtempSync(join(tmpdir(), 'votery-web-')), 'index.html');
-  execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs'), '--api', s.url, '--out', out]);
-  const html = readFileSync(out);
+  let html;
   web = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html)).listen(0, '127.0.0.1');
   await new Promise((r) => web.once('listening', r));
   base = `http://127.0.0.1:${web.address().port}/`;
+  // Testissä "repon index.html" tarjoillaan samalta paikalliselta palvelimelta.
+  execFileSync(process.execPath, [join(ROOT, 'scripts/build.mjs'), '--api', s.url, '--source', `${base}repo/index.html`, '--out', out]);
+  html = readFileSync(out);
   browser = await chromium.launch();
   codes = await addCodes(s, 3, 1);
 });
@@ -105,8 +107,8 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
       assert.equal(await p.inputValue('#code'), `${words[0]} ${words[1]} ${words[2]} ${words[3]}`);
       await p.click('#save-code');
       await p.waitForSelector('#get-ticket');
-      const check = await p.textContent('#content-check');
-      assert.equal(check, await chair.textContent('#content-check'), 'sisällön tarkiste on sama kuin yhteisessä näkymässä');
+      assert.equal(await p.locator('#content-check').count(), 0, 'sisällön tarkiste ei ole äänestäjän näytöllä');
+      assert.equal(await chair.locator('#content-check').count(), 1);
       await p.click('#get-ticket');
       await p.waitForSelector('#ticket-ok');
       const st = await storage(p);
@@ -237,9 +239,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.match(await p.textContent('#my-check'), /Koodisi tarkiste: \S+ \S+ \S+/);
   });
 
-  await t.test('tarkastaja näkee käytettyjen koodien tarkisteet ja voi hakea tarkisteella', async () => {
+  await t.test('tarkastus: käytettyjen koodien tarkisteet, haku ja lukumäärät', async () => {
     const voterCheck = (await pages.voter0.textContent('#my-check .words')).trim();
-    const p = await open('auditor', '#/tarkastaja');
+    const p = await open('auditor', '#/tarkastus');
     await p.waitForSelector('ul.checks li');
     const listed = (await p.locator('ul.checks[data-round="1"] li .words').allTextContents()).map((x) => x.trim());
     assert.equal(listed.length, 3);
@@ -249,6 +251,42 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.match(await p.textContent('#audit-result'), /Kierros 1: käytetty/);
     // Käyttämättömän (rajoitetun) koodin tarkiste ei ole listalla.
     assert.equal((await s.board(1)).used.some((u) => u.chk === codes[3].chk), false);
+    // Lukumäärät: läsnä, lippuja, käytettyjä koodeja, ääniä.
+    const r1 = await s.round(1);
+    const cells = await p.locator('#audit-counts tr[data-round="1"] td').allTextContents();
+    assert.deepEqual(cells.slice(1, 5), [String(r1.present), String(r1.tickets), '3', String(r1.votes)]);
+    // Vanha osoite toimii edelleen.
+    await p.goto(`${base}#/tarkastaja`);
+    await p.waitForSelector('#audit-counts');
+  });
+
+  await t.test('tarkastus: sivun vertailu repon lähdekoodiin, vihreä ja punainen', async () => {
+    const p = pages.auditor;
+    await p.waitForSelector('#source-status[data-state="ok"]');
+    assert.equal(await p.locator('#source-help').count(), 0, 'ohje on piilossa oletuksena');
+    await p.click('#source-status');
+    const help = await p.textContent('#source-help');
+    assert.match(help, /shasum -a 256/);
+    assert.match(help, /Get-FileHash/);
+    assert.match(help, /npm ci && npm run verify/);
+    const [mine, repo] = (await p.textContent('#source-hashes')).match(/[0-9a-f]{64}/g);
+    assert.equal(mine, repo);
+    const { createHash } = await import('node:crypto');
+    assert.equal(mine, createHash('sha256').update(await (await fetch(base)).bytes()).digest('hex'));
+    // Repossa on eri tiedosto: painike muuttuu punaiseksi.
+    await p.route('**/repo/index.html', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>muu</title>' }));
+    await p.click('#source-again');
+    await p.waitForSelector('#source-status[data-state="differs"]');
+    assert.match(await p.textContent('#source-status'), /EROAA/);
+    // Repoon ei saada yhteyttä: ei vihreä eikä punainen.
+    await p.unroute('**/repo/index.html');
+    await p.route('**/repo/index.html', (route) => route.abort());
+    await p.click('#source-again');
+    await p.waitForSelector('#source-status[data-state="unknown"]');
+    await p.unroute('**/repo/index.html');
+    await p.click('#source-again');
+    await p.waitForSelector('#source-status[data-state="ok"]');
+    await p.click('#source-status'); // ohje piiloon: heksaa ei jää näkyviin
   });
 
   if (process.env.SHOTS) {

@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-const api = arg('--api') || JSON.parse(readFileSync(`${root}config.json`, 'utf8')).api;
+const config = JSON.parse(readFileSync(`${root}config.json`, 'utf8'));
+const api = arg('--api') || config.api;
+// Tarkastus-näkymä vertaa sivua tähän tiedostoon (repon main-haaran index.html).
+const source = arg('--source') || `https://raw.githubusercontent.com/${config.repo}/main/index.html`;
 const out = arg('--out') || `${root}index.html`;
 const hash = (alg, s) => createHash(alg).update(s).digest(alg === 'sha256' ? 'base64' : 'hex');
 
@@ -23,7 +26,7 @@ const result = await build({
   bundle: true, format: 'iife', platform: 'browser', target: ['es2022'],
   minify: false, legalComments: 'inline', charset: 'utf8', write: false, logLevel: 'warning',
   loader: { '.txt': 'text' },
-  define: { __API__: JSON.stringify(api) },
+  define: { __API__: JSON.stringify(api), __SOURCE__: JSON.stringify(source), __PAGE__: JSON.stringify(config.page), __REPO__: JSON.stringify(config.repo) },
 });
 // HTML-jäsennin ei saa nähdä skriptin sisällä lopputagia tai kommentin alkua.
 const script = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
@@ -32,6 +35,7 @@ const html = readFileSync(`${root}src/client/index.template.html`, 'utf8')
   .replace('__SCRIPT_HASH__', () => `sha256-${hash('sha256', script)}`)
   .replace('__STYLE_HASH__', () => `sha256-${hash('sha256', style)}`)
   .replace('__API__', () => new URL(api).origin)
+  .replace('__SOURCE__', () => new URL(source).origin)
   .replace('__STYLE__', () => style)
   .replace('__SCRIPT__', () => script);
 

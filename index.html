@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P4cXAW7os4E8LapYHnmBfwjf5FQS94eZZbWI/++q+1E=' 'wasm-unsafe-eval'; style-src 'sha256-leC8c12SOVVLu7k6sQWpCF3d4vEkMNDdg52YX1aPokM='; connect-src https://votery.ville-95a.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qruigAlz991BC0HAaA4MGRNlsxAbt3rhjqm3eXtOtmw=' 'wasm-unsafe-eval'; style-src 'sha256-KwJ8lHvtYZFN1YVg2TWxEcvXv3KV/tcjaEptqGnTsbA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -50,6 +50,15 @@ label.check input { width: 1.3rem; height: 1.3rem; }
 .note { border-radius: 12px; padding: 0.75rem 0.9rem; margin: 0.75rem 0; background: var(--info); }
 .note h3 { margin-top: 0; }
 .note.ok { background: var(--ok); }
+.status { display: block; width: 100%; text-align: left; font: inherit; font-weight: 600; color: var(--ink); border: 2px solid var(--line); border-radius: 12px; padding: 0.8rem 0.9rem; margin: 0.5rem 0; background: var(--info); cursor: pointer; }
+.status.ok { background: var(--ok); border-color: var(--accent); }
+.status.differs { background: var(--err); border-color: var(--alarm); }
+.status small { display: block; font-weight: 400; color: var(--muted); }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; font: 0.8rem/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.nums { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
+table.nums th:first-child, table.nums td:first-child { text-align: left; }
+table.nums th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
 .note.error { background: var(--err); }
 .note.alarm { background: var(--err); border: 2px solid var(--alarm); }
 .note.alarm h3 { color: var(--alarm); }
@@ -6305,6 +6314,9 @@ ${words.join("-")}`));
 
   // src/client/app.js
   var API = "https://votery.ville-95a.workers.dev";
+  var SOURCE = "https://raw.githubusercontent.com/vsalmens/votery/main/index.html";
+  var PAGE = "https://vsalmens.github.io/votery/";
+  var REPO = "vsalmens/votery";
   var LIST = fi_7776_default.trim().split("\n");
   var LISTSET = new Set(LIST);
   var SEND_DELAY_MS = 2e4;
@@ -6400,7 +6412,7 @@ ${words.join("-")}`));
   var lastClosed = () => [...G2.st.rounds].reverse().find((r2) => r2.phase === "closed");
   var unlocked = (r2) => r2.phase === "closed" && r2.aPriv && r2.bPriv;
   var counted = (r2) => unlocked(r2) && r2.shown;
-  var route = () => location.hash.replace(/^#\/?/, "").split("?")[0];
+  var route = () => location.hash.replace(/^#\/?/, "").split("?")[0].replace(/^tarkastaja$/, "tarkastus");
   async function refresh() {
     const st2 = await api("/state");
     if (st2.error) G2.offline = true;
@@ -6419,7 +6431,7 @@ ${words.join("-")}`));
   function neededBoards() {
     const v2 = route();
     const st2 = G2.st;
-    if (v2 === "tarkastaja") return st2.rounds.filter((r3) => r3.phase !== "new").map((r3) => r3.n);
+    if (v2 === "tarkastus") return st2.rounds.filter((r3) => r3.phase !== "new").map((r3) => r3.n);
     if (v2 === "taulu") return [boardRound()?.n].filter(Boolean);
     const r2 = activeRound() || lastClosed();
     return r2 ? [r2.n] : [];
@@ -6535,7 +6547,7 @@ ${words.join("-")}`));
   var setMsg = (id, text, kind) => {
     G2.msg[id] = text ? { text, kind } : null;
   };
-  function questionBox(r2) {
+  function questionBox(r2, check) {
     const c2 = G2.content[r2.n];
     if (!c2) return null;
     if (c2.error) return h2("p", { class: "note error" }, `Kierroksen sisältöä ei voi varmentaa: ${c2.error}`);
@@ -6545,7 +6557,7 @@ ${words.join("-")}`));
       h2("div", { class: "muted" }, `Kierros ${r2.n}`, r2.restricted ? " · rajoitettu" : ""),
       h2("h2", {}, c2.question),
       h2("p", { class: "muted" }, c2.k === 1 ? "Valitaan yksi." : `Valitaan enintään ${c2.k}.`, " Tyhjä ääni on aina mahdollinen."),
-      h2("p", { class: "muted" }, "Sisällön tarkiste: ", h2("span", { class: "words", id: "content-check" }, hashWords(r2.chash)))
+      check ? h2("p", { class: "muted" }, "Sisällön tarkiste: ", h2("span", { class: "words", id: "content-check" }, hashWords(r2.chash))) : null
     );
   }
   function countsBox(r2, full) {
@@ -6902,25 +6914,132 @@ ${words.join("-")}`));
       boardSection(r2)
     ];
   }
+  async function checkSource() {
+    G2.src = { state: "checking" };
+    render();
+    try {
+      const get = async (url) => {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("fetch");
+        return new Uint8Array(await res.arrayBuffer());
+      };
+      const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((x2) => x2.toString(16).padStart(2, "0")).join("");
+      const [served, repo] = await Promise.all([get(location.pathname), get(SOURCE)]);
+      const [a2, b2] = [await hex(served), await hex(repo)];
+      const running = new TextDecoder().decode(repo).includes(`<script>${document.scripts[0].textContent}<\/script>`);
+      G2.src = { state: a2 === b2 && running ? "ok" : "differs", served: a2, repo: b2, running };
+    } catch {
+      G2.src = { state: "unknown" };
+    }
+    render();
+  }
+  function sourceBox() {
+    if (!G2.src) {
+      G2.src = { state: "checking" };
+      checkSource();
+    }
+    const x2 = G2.src;
+    const text = {
+      ok: ["✓ Sivu vastaa GitHubin lähdekoodia", "Tässä selaimessa pyörivä sivu on sama kuin repon index.html."],
+      differs: ["✗ Sivu EROAA GitHubin lähdekoodista", "Älä jatka ennen kuin syy on selvitetty. Julkaisu voi myös olla kesken: yritä hetken päästä uudelleen."],
+      checking: ["Verrataan sivua GitHubin lähdekoodiin…", ""],
+      unknown: ["Vertailu ei onnistunut", "GitHubiin ei saatu yhteyttä. Yritä uudelleen tai vertaa käsin."]
+    }[x2.state];
+    const page = PAGE || location.origin + location.pathname;
+    return h2(
+      "section",
+      { class: "card" },
+      h2("h3", {}, "Lähdekoodi"),
+      h2(
+        "button",
+        { class: `status ${x2.state}`, id: "source-status", "data-state": x2.state, "aria-expanded": String(!!G2.form.srcHelp), onclick: () => {
+          G2.form.srcHelp = !G2.form.srcHelp;
+          render();
+        } },
+        text[0],
+        h2("small", {}, text[1], text[1] ? " " : "", G2.form.srcHelp ? "Piilota ohje." : "Paina, niin näet mitä verrattiin ja miten vertaat itse.")
+      ),
+      G2.form.srcHelp ? h2(
+        "div",
+        { id: "source-help" },
+        h2("p", {}, "Selain haki kaksi tiedostoa ja laski kummastakin SHA-256-tiivisteen: tämän sivun sellaisena kuin palvelin sen tarjoilee, ja repon ", h2("span", { class: "words" }, REPO), " main-haaran index.html:n. Lisäksi se tarkisti, että juuri nyt ajossa oleva skripti on repon tiedostossa sellaisenaan."),
+        x2.served ? h2("pre", { id: "source-hashes" }, `tämä sivu  ${x2.served}
+GitHub     ${x2.repo}
+ajossa oleva skripti on repon tiedostossa: ${x2.running ? "kyllä" : "EI"}`) : null,
+        h2("p", {}, "Tämä tarkistus on sivun itsensä tekemä. Väärennetty sivu voisi näyttää vihreää, joten riippumaton vertailu tehdään sivun ulkopuolella. Komentorivillä (Mac, Linux) kahden rivin pitää olla samat:"),
+        h2("pre", {}, `curl -s ${page} | shasum -a 256
+curl -s ${SOURCE} | shasum -a 256`),
+        h2("p", {}, "Windowsissa (PowerShell):"),
+        h2("pre", {}, `curl.exe -s -o sivu.html ${page}
+curl.exe -s -o repo.html ${SOURCE}
+Get-FileHash sivu.html, repo.html`),
+        h2("p", {}, "Ilman komentoriviä: avaa sivun lähdekoodi selaimessa (view-source:), tallenna se tiedostoksi ja vertaa GitHubista ladattuun index.html:ään millä tahansa tiivistetyökalulla."),
+        h2("p", {}, "Että repon index.html on rakennettu repon lähdekoodista, tarkistetaan näin (sama tehdään automaattisesti jokaiselle commitille, GitHubin Actions-välilehti):"),
+        h2("pre", {}, `git clone https://github.com/${REPO} && cd ${REPO.split("/")[1]}
+npm ci && npm run verify`),
+        h2("button", { class: "ghost", id: "source-again", onclick: () => checkSource() }, "Vertaa uudelleen")
+      ) : null
+    );
+  }
   function auditorView() {
-    const opened = G2.st.rounds.filter((r2) => r2.phase !== "new");
+    const st2 = G2.st;
+    const opened = st2.rounds.filter((r2) => r2.phase !== "new");
     const w2 = validWords("audit", 3);
     const target = w2 ? numOfWords(w2, LIST) : null;
+    const flag = (ok, text) => ok ? null : h2("span", { class: "tag" }, text);
     return [
       h2(
         "section",
         { class: "card" },
-        h2("h2", {}, "Tarkastaja"),
-        h2("p", { class: "muted" }, "Käytettyjen koodien tarkisteet kierroksittain. Tarkiste on kolme sanaa, eikä siitä voi päätellä koodia."),
-        h2("h3", {}, "Hae tarkisteella"),
+        h2("h2", {}, "Tarkastus"),
+        h2("p", { class: "muted" }, "Kuka tahansa voi tarkistaa täältä, onko koodia käytetty, täsmäävätkö lukumäärät ja vastaako sivu julkista lähdekoodia.")
+      ),
+      h2(
+        "section",
+        { class: "card" },
+        h2("h3", {}, "Onko koodia käytetty?"),
+        h2("p", { class: "muted" }, "Anna koodin kolmen sanan tarkiste (äänestäjä näkee omansa äänestysnäkymästä). Tarkisteesta ei voi päätellä koodia."),
         wordField("audit", 3, "sana sana sana"),
         h2("button", { class: "ghost", id: "audit-search", onclick: () => render() }, "Hae"),
         fieldWords("audit").length && !w2 ? h2("p", { class: "muted" }, "Anna kolme listan sanaa.") : null,
-        w2 ? h2("ul", { id: "audit-result" }, opened.map((r2) => {
+        w2 ? h2("ul", { id: "audit-result" }, opened.length ? opened.map((r2) => {
           const used = G2.boards[r2.n]?.used.some((u2) => u2.chk === target);
           return h2("li", { class: used ? "used" : "" }, `Kierros ${r2.n}: `, used ? h2("strong", {}, "käytetty") : "ei käytetty");
-        })) : null
+        }) : h2("li", {}, "Yhtään kierrosta ei ole vielä avattu.")) : null
       ),
+      h2(
+        "section",
+        { class: "card" },
+        h2("h3", {}, "Lukumäärät kierroksittain"),
+        h2("p", { class: "muted" }, `Koodeja jaettu: tavallisia ${st2.codes.regular}, rajoitettuja ${st2.codes.restricted}.`),
+        opened.length ? h2(
+          "table",
+          { class: "nums", id: "audit-counts" },
+          h2("tr", {}, ["Kierros", "Läsnä", "Lippuja", "Käytettyjä koodeja", "Ääniä", "Vääriä koodeja"].map((x2) => h2("th", {}, x2))),
+          opened.map((r2) => {
+            const used = G2.boards[r2.n]?.used.length;
+            return h2(
+              "tr",
+              { "data-round": r2.n },
+              h2(
+                "td",
+                {},
+                `${r2.n} · ${PHASES[r2.phase]}`,
+                flag(r2.present == null || r2.tickets <= r2.present, "lippuja yli läsnäolijoiden"),
+                flag(r2.votes <= r2.tickets, "ääniä yli lippujen"),
+                flag(used == null || used === r2.tickets, "koodit ja liput eivät täsmää")
+              ),
+              h2("td", {}, r2.present ?? "–"),
+              h2("td", {}, r2.tickets),
+              h2("td", {}, used ?? "–"),
+              h2("td", {}, r2.votes),
+              h2("td", {}, r2.bad)
+            );
+          })
+        ) : h2("p", { class: "muted" }, "Yhtään kierrosta ei ole vielä avattu."),
+        h2("p", { class: "muted" }, "Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.")
+      ),
+      sourceBox(),
       opened.map((r2) => {
         const b2 = G2.boards[r2.n];
         return h2(
@@ -6928,7 +7047,8 @@ ${words.join("-")}`));
           { class: "card" },
           h2("h3", {}, `Kierros ${r2.n}`, r2.restricted ? " (rajoitettu)" : "", ` · ${PHASES[r2.phase]}`),
           h2("p", { class: "muted" }, G2.content[r2.n]?.question || ""),
-          h2("p", {}, `Käytettyjä koodeja ${b2 ? b2.used.length : "–"}, lippuja haettu ${r2.tickets}, ääniä ${r2.votes}, läsnä ${r2.present ?? "–"}.`),
+          h2("p", { class: "muted" }, "Sisällön tarkiste: ", h2("span", { class: "words" }, hashWords(r2.chash))),
+          h2("p", {}, "Käytettyjen koodien tarkisteet:"),
           b2 ? h2("ul", { class: "checks", "data-round": r2.n }, b2.used.map((u2) => h2(
             "li",
             { class: u2.chk === target ? "used" : "" },
@@ -6976,7 +7096,7 @@ ${words.join("-")}`));
       stage = h2(
         "section",
         { class: "card stage" },
-        questionBox(r2),
+        questionBox(r2, true),
         G2.content[r2.n] && !G2.content[r2.n].error && r2.phase !== "closed" ? h2("ol", { class: "options" }, G2.content[r2.n].options.map((o2) => h2("li", {}, o2))) : null,
         h2("div", { class: "phases" }, ["tickets", "voting", "closed"].map((p2) => h2("span", { class: p2 === r2.phase ? "on" : "", "data-phase": p2 }, PHASES[p2]))),
         over ? h2("p", { class: "note alarm", id: "over-warning" }, `Varoitus: lippuja on haettu ${r2.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r2.present}.`) : null,
@@ -7555,7 +7675,7 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
       made.length ? h2("section", { class: "card", id: "codes-out" }, list(0, "Tavalliset"), list(1, "Rajoitetut")) : null
     ];
   }
-  var VIEWS = { "": ["Äänestys", voterView], taulu: ["Tulostaulu", boardView], tarkastaja: ["Tarkastaja", auditorView], kokous: ["Kokous", meetingView], laskija: ["Ääntenlaskija", tellerView], koodit: ["Koodit", codesView], yhteislaite: ["Yhteislaite", kioskView, true] };
+  var VIEWS = { "": ["Äänestys", voterView], taulu: ["Tulostaulu", boardView], tarkastus: ["Tarkastus", auditorView], kokous: ["Kokous", meetingView], laskija: ["Ääntenlaskija", tellerView], koodit: ["Koodit", codesView], yhteislaite: ["Yhteislaite", kioskView, true] };
   var root = document.getElementById("app");
   function render(fromPoll) {
     const a2 = document.activeElement;

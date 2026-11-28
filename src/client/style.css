@@ -41,6 +41,15 @@ label.check input { width: 1.3rem; height: 1.3rem; }
 .note { border-radius: 12px; padding: 0.75rem 0.9rem; margin: 0.75rem 0; background: var(--info); }
 .note h3 { margin-top: 0; }
 .note.ok { background: var(--ok); }
+.status { display: block; width: 100%; text-align: left; font: inherit; font-weight: 600; color: var(--ink); border: 2px solid var(--line); border-radius: 12px; padding: 0.8rem 0.9rem; margin: 0.5rem 0; background: var(--info); cursor: pointer; }
+.status.ok { background: var(--ok); border-color: var(--accent); }
+.status.differs { background: var(--err); border-color: var(--alarm); }
+.status small { display: block; font-weight: 400; color: var(--muted); }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; font: 0.8rem/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.nums { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
+table.nums th:first-child, table.nums td:first-child { text-align: left; }
+table.nums th { font-weight: 600; color: var(--muted); font-size: 0.8rem; }
 .note.error { background: var(--err); }
 .note.alarm { background: var(--err); border: 2px solid var(--alarm); }
 .note.alarm h3 { color: var(--alarm); }

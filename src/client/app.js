@@ -9,6 +9,9 @@ import {
 } from '../shared/util.js';
 
 const API = __API__;
+const SOURCE = __SOURCE__; // repon index.html, johon Tarkastus-näkymä vertaa
+const PAGE = __PAGE__;
+const REPO = __REPO__;
 const LIST = WORDS_TXT.trim().split('\n');
 const LISTSET = new Set(LIST);
 const SEND_DELAY_MS = 20000;
@@ -100,7 +103,7 @@ const lastClosed = () => [...G.st.rounds].reverse().find((r) => r.phase === 'clo
 const unlocked = (r) => r.phase === 'closed' && r.aPriv && r.bPriv;
 // Tulos näytetään kaikille yhtä aikaa vasta, kun puheenjohtaja on antanut laskentakomennon.
 const counted = (r) => unlocked(r) && r.shown;
-const route = () => location.hash.replace(/^#\/?/, '').split('?')[0];
+const route = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/^tarkastaja$/, 'tarkastus');
 
 // --- Tilan haku ------------------------------------------------------------
 
@@ -123,7 +126,7 @@ async function refresh() {
 function neededBoards() {
   const v = route();
   const st = G.st;
-  if (v === 'tarkastaja') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
+  if (v === 'tarkastus') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
   if (v === 'taulu') return [boardRound()?.n].filter(Boolean);
   const r = activeRound() || lastClosed();
   return r ? [r.n] : [];
@@ -228,7 +231,7 @@ const setMsg = (id, text, kind) => { G.msg[id] = text ? { text, kind } : null; }
 
 // --- Yhteiset osat ---------------------------------------------------------
 
-function questionBox(r) {
+function questionBox(r, check) {
   const c = G.content[r.n];
   if (!c) return null;
   if (c.error) return h('p', { class: 'note error' }, `Kierroksen sisältöä ei voi varmentaa: ${c.error}`);
@@ -236,7 +239,7 @@ function questionBox(r) {
     h('div', { class: 'muted' }, `Kierros ${r.n}`, r.restricted ? ' · rajoitettu' : ''),
     h('h2', {}, c.question),
     h('p', { class: 'muted' }, c.k === 1 ? 'Valitaan yksi.' : `Valitaan enintään ${c.k}.`, ' Tyhjä ääni on aina mahdollinen.'),
-    h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words', id: 'content-check' }, hashWords(r.chash))));
+    check ? h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words', id: 'content-check' }, hashWords(r.chash))) : null);
 }
 
 function countsBox(r, full) {
@@ -515,30 +518,101 @@ function boardView() {
   ];
 }
 
-// --- Tarkastaja ------------------------------------------------------------
+// --- Tarkastus -------------------------------------------------------------
+
+// Vertaa selaimessa pyörivää sivua repon index.html:ään. Tämä on mukavuustarkistus:
+// väärennetty sivu voisi näyttää vihreää, joten ohjeessa on myös riippumaton tapa.
+async function checkSource() {
+  G.src = { state: 'checking' };
+  render();
+  try {
+    const get = async (url) => {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('fetch');
+      return new Uint8Array(await res.arrayBuffer());
+    };
+    const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const [served, repo] = await Promise.all([get(location.pathname), get(SOURCE)]);
+    const [a, b] = [await hex(served), await hex(repo)];
+    // Lisäksi: juuri tämä ajossa oleva skripti löytyy repon tiedostosta sellaisenaan.
+    const running = new TextDecoder().decode(repo).includes(`<script>${document.scripts[0].textContent}</script>`);
+    G.src = { state: a === b && running ? 'ok' : 'differs', served: a, repo: b, running };
+  } catch {
+    G.src = { state: 'unknown' };
+  }
+  render();
+}
+
+function sourceBox() {
+  if (!G.src) { G.src = { state: 'checking' }; checkSource(); }
+  const x = G.src;
+  const text = {
+    ok: ['✓ Sivu vastaa GitHubin lähdekoodia', 'Tässä selaimessa pyörivä sivu on sama kuin repon index.html.'],
+    differs: ['✗ Sivu EROAA GitHubin lähdekoodista', 'Älä jatka ennen kuin syy on selvitetty. Julkaisu voi myös olla kesken: yritä hetken päästä uudelleen.'],
+    checking: ['Verrataan sivua GitHubin lähdekoodiin…', ''],
+    unknown: ['Vertailu ei onnistunut', 'GitHubiin ei saatu yhteyttä. Yritä uudelleen tai vertaa käsin.'],
+  }[x.state];
+  const page = PAGE || location.origin + location.pathname;
+  return h('section', { class: 'card' },
+    h('h3', {}, 'Lähdekoodi'),
+    h('button', { class: `status ${x.state}`, id: 'source-status', 'data-state': x.state, 'aria-expanded': String(!!G.form.srcHelp), onclick: () => { G.form.srcHelp = !G.form.srcHelp; render(); } },
+      text[0], h('small', {}, text[1], text[1] ? ' ' : '', G.form.srcHelp ? 'Piilota ohje.' : 'Paina, niin näet mitä verrattiin ja miten vertaat itse.')),
+    G.form.srcHelp ? h('div', { id: 'source-help' },
+      h('p', {}, 'Selain haki kaksi tiedostoa ja laski kummastakin SHA-256-tiivisteen: tämän sivun sellaisena kuin palvelin sen tarjoilee, ja repon ', h('span', { class: 'words' }, REPO), ' main-haaran index.html:n. Lisäksi se tarkisti, että juuri nyt ajossa oleva skripti on repon tiedostossa sellaisenaan.'),
+      x.served ? h('pre', { id: 'source-hashes' }, `tämä sivu  ${x.served}\nGitHub     ${x.repo}\najossa oleva skripti on repon tiedostossa: ${x.running ? 'kyllä' : 'EI'}`) : null,
+      h('p', {}, 'Tämä tarkistus on sivun itsensä tekemä. Väärennetty sivu voisi näyttää vihreää, joten riippumaton vertailu tehdään sivun ulkopuolella. Komentorivillä (Mac, Linux) kahden rivin pitää olla samat:'),
+      h('pre', {}, `curl -s ${page} | shasum -a 256\ncurl -s ${SOURCE} | shasum -a 256`),
+      h('p', {}, 'Windowsissa (PowerShell):'),
+      h('pre', {}, `curl.exe -s -o sivu.html ${page}\ncurl.exe -s -o repo.html ${SOURCE}\nGet-FileHash sivu.html, repo.html`),
+      h('p', {}, 'Ilman komentoriviä: avaa sivun lähdekoodi selaimessa (view-source:), tallenna se tiedostoksi ja vertaa GitHubista ladattuun index.html:ään millä tahansa tiivistetyökalulla.'),
+      h('p', {}, 'Että repon index.html on rakennettu repon lähdekoodista, tarkistetaan näin (sama tehdään automaattisesti jokaiselle commitille, GitHubin Actions-välilehti):'),
+      h('pre', {}, `git clone https://github.com/${REPO} && cd ${REPO.split('/')[1]}\nnpm ci && npm run verify`),
+      h('button', { class: 'ghost', id: 'source-again', onclick: () => checkSource() }, 'Vertaa uudelleen')) : null);
+}
 
 function auditorView() {
-  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
+  const st = G.st;
+  const opened = st.rounds.filter((r) => r.phase !== 'new');
   const w = validWords('audit', 3);
   const target = w ? numOfWords(w, LIST) : null;
+  const flag = (ok, text) => (ok ? null : h('span', { class: 'tag' }, text));
   return [
     h('section', { class: 'card' },
-      h('h2', {}, 'Tarkastaja'),
-      h('p', { class: 'muted' }, 'Käytettyjen koodien tarkisteet kierroksittain. Tarkiste on kolme sanaa, eikä siitä voi päätellä koodia.'),
-      h('h3', {}, 'Hae tarkisteella'),
+      h('h2', {}, 'Tarkastus'),
+      h('p', { class: 'muted' }, 'Kuka tahansa voi tarkistaa täältä, onko koodia käytetty, täsmäävätkö lukumäärät ja vastaako sivu julkista lähdekoodia.')),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Onko koodia käytetty?'),
+      h('p', { class: 'muted' }, 'Anna koodin kolmen sanan tarkiste (äänestäjä näkee omansa äänestysnäkymästä). Tarkisteesta ei voi päätellä koodia.'),
       wordField('audit', 3, 'sana sana sana'),
       h('button', { class: 'ghost', id: 'audit-search', onclick: () => render() }, 'Hae'),
       fieldWords('audit').length && !w ? h('p', { class: 'muted' }, 'Anna kolme listan sanaa.') : null,
-      w ? h('ul', { id: 'audit-result' }, opened.map((r) => {
+      w ? h('ul', { id: 'audit-result' }, opened.length ? opened.map((r) => {
         const used = G.boards[r.n]?.used.some((u) => u.chk === target);
         return h('li', { class: used ? 'used' : '' }, `Kierros ${r.n}: `, used ? h('strong', {}, 'käytetty') : 'ei käytetty');
-      })) : null),
+      }) : h('li', {}, 'Yhtään kierrosta ei ole vielä avattu.')) : null),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Lukumäärät kierroksittain'),
+      h('p', { class: 'muted' }, `Koodeja jaettu: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.`),
+      opened.length ? h('table', { class: 'nums', id: 'audit-counts' },
+        h('tr', {}, ['Kierros', 'Läsnä', 'Lippuja', 'Käytettyjä koodeja', 'Ääniä', 'Vääriä koodeja'].map((x) => h('th', {}, x))),
+        opened.map((r) => {
+          const used = G.boards[r.n]?.used.length;
+          return h('tr', { 'data-round': r.n },
+            h('td', {}, `${r.n} · ${PHASES[r.phase]}`,
+              flag(r.present == null || r.tickets <= r.present, 'lippuja yli läsnäolijoiden'),
+              flag(r.votes <= r.tickets, 'ääniä yli lippujen'),
+              flag(used == null || used === r.tickets, 'koodit ja liput eivät täsmää')),
+            h('td', {}, r.present ?? '–'), h('td', {}, r.tickets), h('td', {}, used ?? '–'), h('td', {}, r.votes), h('td', {}, r.bad));
+        })) : h('p', { class: 'muted' }, 'Yhtään kierrosta ei ole vielä avattu.'),
+      h('p', { class: 'muted' }, 'Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.')),
+    sourceBox(),
     opened.map((r) => {
       const b = G.boards[r.n];
       return h('section', { class: 'card' },
         h('h3', {}, `Kierros ${r.n}`, r.restricted ? ' (rajoitettu)' : '', ` · ${PHASES[r.phase]}`),
         h('p', { class: 'muted' }, G.content[r.n]?.question || ''),
-        h('p', {}, `Käytettyjä koodeja ${b ? b.used.length : '–'}, lippuja haettu ${r.tickets}, ääniä ${r.votes}, läsnä ${r.present ?? '–'}.`),
+        h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words' }, hashWords(r.chash))),
+        h('p', {}, 'Käytettyjen koodien tarkisteet:'),
         b ? h('ul', { class: 'checks', 'data-round': r.n }, b.used.map((u) => h('li', { class: u.chk === target ? 'used' : '' },
           h('span', { class: 'words' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
     }),
@@ -577,7 +651,7 @@ function meetingView() {
   } else {
     const over = r.present != null && r.tickets > r.present;
     stage = h('section', { class: 'card stage' },
-      questionBox(r),
+      questionBox(r, true),
       G.content[r.n] && !G.content[r.n].error && r.phase !== 'closed' ? h('ol', { class: 'options' }, G.content[r.n].options.map((o) => h('li', {}, o))) : null,
       h('div', { class: 'phases' }, ['tickets', 'voting', 'closed'].map((p) => h('span', { class: p === r.phase ? 'on' : '', 'data-phase': p }, PHASES[p]))),
       over ? h('p', { class: 'note alarm', id: 'over-warning' }, `Varoitus: lippuja on haettu ${r.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r.present}.`) : null,
@@ -1025,7 +1099,7 @@ function codesView() {
   ];
 }
 
-const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastaja: ['Tarkastaja', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
+const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastus: ['Tarkastus', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
 
 const root = document.getElementById('app');
 
