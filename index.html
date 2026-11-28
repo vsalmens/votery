@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2jveeq4MmJJ8XZn3gBsWkQh7yAGz7PeB1iAXKT2C2rw=' 'wasm-unsafe-eval'; style-src 'sha256-/Bkk2+HSIKcXYWltkNxj3yw/031B63ce/TsyueXZ85c='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rC1IgxNkUE+Gu0NJZfiB/Omn0kZYTtOPG5/tHfBjjCU=' 'wasm-unsafe-eval'; style-src 'sha256-/Bkk2+HSIKcXYWltkNxj3yw/031B63ce/TsyueXZ85c='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6664,9 +6664,7 @@ ${words.join("-")}`));
         h2("div", { class: "count" }, h2("div", { class: "num", id: "res-cast" }, t2.cast), h2("div", { class: "muted" }, t2.content.k > 1 ? "äänestäneitä (ilman tyhjiä ja hylättyjä)" : "annettuja ääniä (ilman tyhjiä ja hylättyjä)")),
         h2("div", { class: "count" }, h2("div", { class: "num", id: "res-blank" }, t2.blank), h2("div", { class: "muted" }, "tyhjiä")),
         h2("div", { class: "count" }, h2("div", { class: "num", id: "res-rejected" }, t2.rejected), h2("div", { class: "muted" }, "hylättyjä"))
-      ),
-      t2.results.some((x2) => x2.tie && x2.count > 0) ? h2("p", { class: "muted" }, "Tasatilanteen arvonta tehdään kokoustilassa.") : null,
-      h2("p", { class: "muted" }, "Järjestelmä ei päätä, saavutettiinko vaadittu enemmistö. Puheenjohtaja toteaa sen sääntöjen mukaan.")
+      )
     );
   }
   function locksBox(r2) {

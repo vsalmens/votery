@@ -310,9 +310,7 @@ function resultBox(r) {
       t.content.k > 1 ? h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-marks' }, t.results.reduce((a, x) => a + x.count, 0)), h('div', { class: 'muted' }, 'annettuja ääniä yhteensä')) : null,
       h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-cast' }, t.cast), h('div', { class: 'muted' }, t.content.k > 1 ? 'äänestäneitä (ilman tyhjiä ja hylättyjä)' : 'annettuja ääniä (ilman tyhjiä ja hylättyjä)')),
       h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-blank' }, t.blank), h('div', { class: 'muted' }, 'tyhjiä')),
-      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-rejected' }, t.rejected), h('div', { class: 'muted' }, 'hylättyjä'))),
-    t.results.some((x) => x.tie && x.count > 0) ? h('p', { class: 'muted' }, 'Tasatilanteen arvonta tehdään kokoustilassa.') : null,
-    h('p', { class: 'muted' }, 'Järjestelmä ei päätä, saavutettiinko vaadittu enemmistö. Puheenjohtaja toteaa sen sääntöjen mukaan.'));
+      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-rejected' }, t.rejected), h('div', { class: 'muted' }, 'hylättyjä'))));
 }
 
 function locksBox(r) {
