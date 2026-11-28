@@ -250,12 +250,36 @@ function art(svg, label) {
 }
 const SKY = '<path d="M-30 120 C 70 30, 210 150, 420 50" fill="none" stroke="#2B3BFF" stroke-width="34" stroke-linecap="round"/><path d="M-30 104 C 80 24, 200 128, 420 34" fill="none" stroke="#7CF2C4" stroke-width="16" stroke-linecap="round"/><path d="M-30 142 C 90 66, 220 170, 420 78" fill="none" stroke="#FF8FB1" stroke-width="8" stroke-linecap="round"/>';
 const BOAT_ART = `<svg viewBox="0 0 390 300" aria-hidden="true"><rect width="390" height="300" fill="#080A26"/>${SKY}<circle cx="322" cy="118" r="22" fill="#FFF6C9"/><circle cx="40" cy="40" r="2" fill="#FBFBFF"/><circle cx="118" cy="150" r="2" fill="#FBFBFF"/><circle cx="246" cy="30" r="2.5" fill="#FBFBFF"/><circle cx="364" cy="170" r="2" fill="#FBFBFF"/><path d="M0 214 L14 186 L28 214 L40 178 L54 214 L70 190 L84 214 L98 172 L114 214 L390 214 L390 206 L372 214 L358 184 L344 214 L330 192 L316 214 L300 180 L286 214 L0 214 Z" fill="#141A52"/><rect y="212" width="390" height="88" fill="#1A2270"/><path d="M20 240 h50 M110 252 h36 M250 244 h60 M300 270 h44 M40 286 h64" stroke="#2B3BFF" stroke-width="4" stroke-linecap="round"/><path d="M150 236 Q195 270 244 236 L234 252 Q195 276 160 252 Z" fill="#C7773A"/><path d="M196 238 V150" stroke="#FBFBFF" stroke-width="4" stroke-linecap="round"/><path d="M202 152 L252 164 L246 222 L202 228 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="3" stroke-linejoin="round"/><path d="M212 172 h26 M212 186 h20" stroke="#0E1238" stroke-width="4" stroke-linecap="round"/><path d="M212 204 l7 7 l14 -16" fill="none" stroke="#2B3BFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-// Äänet arkussa lautalla: kumpikin lukko piirretään tilansa mukaan.
+// Äänet arkussa lautalla yöjärvellä. Lukot A ja B piirretään tilansa mukaan, ja kun
+// molemmat ovat auki, kansi nousee ja liput pääsevät ulos.
 function chestArt(a, b) {
-  const lock = (x, open) => (open
-    ? `<rect x="${x}" y="184" width="40" height="34" fill="#7CF2C4" stroke="#0E1238" stroke-width="4"/><path d="M${x + 8} 184 v-12 a12 12 0 0 1 24 0" fill="none" stroke="#7CF2C4" stroke-width="6" stroke-linecap="round" transform="rotate(-28 ${x + 8} 184)"/>`
-    : `<rect x="${x}" y="184" width="40" height="34" fill="#0E1238" stroke="#0E1238" stroke-width="4"/><path d="M${x + 8} 184 v-10 a12 12 0 0 1 24 0 v10" fill="none" stroke="#0E1238" stroke-width="6"/><circle cx="${x + 20}" cy="200" r="4" fill="#FFD60A"/>`);
-  return `<svg viewBox="0 0 420 300" aria-hidden="true"><rect width="420" height="300" fill="#080A26"/><g transform="translate(0 -30)">${SKY}</g><circle cx="350" cy="110" r="20" fill="#FFF6C9"/><circle cx="50" cy="150" r="2" fill="#FBFBFF"/><circle cx="200" cy="30" r="2" fill="#FBFBFF"/><rect y="250" width="420" height="50" fill="#1A2270"/><path d="M20 286 h50 M330 282 h60" stroke="#2B3BFF" stroke-width="4" stroke-linecap="round"/><path d="M70 246 H350 M70 258 H350 M70 270 H350" stroke="#C7773A" stroke-width="10" stroke-linecap="round"/><rect x="120" y="150" width="180" height="92" fill="#FFD60A" stroke="#0E1238" stroke-width="4"/><path d="M120 150 Q210 96 300 150 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="4" stroke-linejoin="round"/><path d="M120 178 H300" stroke="#0E1238" stroke-width="4"/>${lock(146, a)}${lock(234, b)}</svg>`;
+  const lock = (x, open, name) => {
+    const body = `<rect x="${x}" y="196" width="40" height="34" rx="5" fill="${open ? '#7CF2C4' : '#0E1238'}" stroke="#0E1238" stroke-width="3"/><text x="${x + 20}" y="220" text-anchor="middle" font-family="system-ui,sans-serif" font-size="19" font-weight="800" fill="${open ? '#0E1238' : '#FFD60A'}">${name}</text>`;
+    const shackle = open
+      ? `<path d="M${x + 9} 196 v-9 a11 11 0 0 1 22 0 v3" fill="none" stroke="#7CF2C4" stroke-width="6" stroke-linecap="round" transform="rotate(-32 ${x + 9} 196)"/>`
+      : `<path d="M${x + 9} 196 v-8 a11 11 0 0 1 22 0 v8" fill="none" stroke="#0E1238" stroke-width="6"/><path d="M${x + 9} 196 v-8 a11 11 0 0 1 22 0 v8" fill="none" stroke="#5A62A8" stroke-width="2"/>`;
+    return shackle + body;
+  };
+  const both = a && b;
+  const lid = both
+    ? '<g transform="rotate(-42 170 172)"><path d="M170 172 Q240 112 310 172 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="4" stroke-linejoin="round"/><path d="M214 141 V172 M266 141 V172" stroke="#0E1238" stroke-width="4"/></g>'
+      + '<path d="M176 172 H304 L296 158 H184 Z" fill="#0E1238"/>'
+      + '<g stroke="#0E1238" stroke-width="2.5" stroke-linejoin="round"><path d="M232 146 l26 -8 l8 30 l-26 8 Z" fill="#FBFBFF"/><path d="M270 108 l24 8 l-9 28 l-24 -8 Z" fill="#FBFBFF"/><path d="M296 76 l22 -10 l11 26 l-22 10 Z" fill="#FBFBFF"/></g>'
+      + '<path d="M241 154 l5 5 l9 -11 M274 124 l5 5 l9 -11 M305 86 l5 5 l9 -11" fill="none" stroke="#2B3BFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '<path d="M170 172 Q240 112 310 172 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="4" stroke-linejoin="round"/><path d="M214 141 V172 M266 141 V172" stroke="#0E1238" stroke-width="4"/>';
+  const trees = Array.from({ length: 14 }, (_, i) => { const x = i * 36 + (i % 3) * 5 - 6; const t = 150 + ((i * 7) % 4) * 8; return `M${x} 212 L${x + 13} ${t} L${x + 26} 212 Z`; }).join(' ');
+  return `<svg viewBox="0 0 480 320" aria-hidden="true"><rect width="480" height="320" fill="#080A26"/>`
+    + '<path d="M-30 96 C 90 10, 250 130, 510 26" fill="none" stroke="#2B3BFF" stroke-width="34" stroke-linecap="round"/><path d="M-30 80 C 100 0, 240 108, 510 10" fill="none" stroke="#7CF2C4" stroke-width="15" stroke-linecap="round"/><path d="M-30 118 C 110 44, 260 148, 510 54" fill="none" stroke="#FF8FB1" stroke-width="7" stroke-linecap="round"/>'
+    + '<circle cx="408" cy="112" r="24" fill="#FFF6C9"/><circle cx="398" cy="104" r="5" fill="#F1E3A0"/><circle cx="416" cy="120" r="3.5" fill="#F1E3A0"/>'
+    + '<g fill="#FBFBFF"><circle cx="40" cy="150" r="2"/><circle cx="118" cy="26" r="2"/><circle cx="212" cy="148" r="1.6"/><circle cx="300" cy="24" r="2.4"/><circle cx="350" cy="160" r="1.6"/><circle cx="456" cy="170" r="2"/><circle cx="78" cy="176" r="1.4"/></g>'
+    + `<path d="${trees}" fill="#141A52"/><rect y="210" width="480" height="110" fill="#1A2270"/>`
+    + '<path d="M384 226 h48 M392 240 h32 M400 254 h18" stroke="#FFF6C9" stroke-width="3" stroke-linecap="round" opacity="0.7"/>'
+    + '<path d="M18 236 h44 M70 262 h30 M24 296 h60 M392 290 h56" stroke="#2B3BFF" stroke-width="4" stroke-linecap="round"/>'
+    + '<g stroke="#0E1238" stroke-width="3"><rect x="118" y="244" width="244" height="14" rx="7" fill="#C7773A"/><rect x="110" y="258" width="260" height="14" rx="7" fill="#B0652E"/><rect x="118" y="272" width="244" height="14" rx="7" fill="#C7773A"/></g>'
+    + '<path d="M150 244 v42 M330 244 v42" stroke="#8A4B1E" stroke-width="5" stroke-linecap="round"/>'
+    + '<rect x="170" y="172" width="140" height="72" fill="#FFD60A" stroke="#0E1238" stroke-width="4"/><path d="M214 172 V244 M266 172 V244" stroke="#0E1238" stroke-width="4"/><rect x="170" y="172" width="140" height="10" fill="#E6BD00" stroke="#0E1238" stroke-width="4"/>'
+    + lid + lock(184, a, 'A') + lock(256, b, 'B')
+    + '<path d="M196 300 h88" stroke="#FFD60A" stroke-width="4" stroke-linecap="round" opacity="0.8"/></svg>';
 }
 
 function countsBox(r, full) {
@@ -304,17 +328,13 @@ const choiceText = (t, row) => (row.status === 'ok' ? row.choices.map((c) => t.c
 
 function voteRows(r) {
   const t = G.tallies[r.n];
-  const b = G.boards[r.n];
-  if (!t || t.error || !b) return null;
-  const mine = load(`r${r.n}`)?.ticketId;
+  if (!t || t.error) return null;
+  // Näkymä heijastetaan: omaa riviä ei korosteta. Oman äänen näkee äänestysnäkymästä.
   return h('div', { class: 'rows' },
     h('h3', {}, `Lipputunnisteet ja äänet (${t.rows.length})`),
-    h('p', { class: 'muted' }, 'Jokainen rivi on yksi ääni. Lipputunniste ei kerro, kenen ääni on; äänestäjä tunnistaa omansa omalta laitteeltaan.'),
+    h('p', { class: 'muted' }, 'Jokainen rivi on yksi ääni. Lipputunniste ei kerro, kenen ääni on; äänestäjä näkee oman äänensä omalta laitteeltaan.'),
     h('table', { class: 'list' },
-      t.rows.map((row) => h('tr', { class: row.ticket === mine ? 'own' : '', id: row.ticket === mine ? 'own-row' : null },
-        h('td', { class: 'words' }, words3(row.num)),
-        h('td', {}, choiceText(t, row)),
-        h('td', { class: 'muted' }, row.ticket === mine ? 'oma lippusi' : '')))));
+      t.rows.map((row) => h('tr', {}, h('td', { class: 'words' }, words3(row.num)), h('td', {}, choiceText(t, row))))));
 }
 
 function myCodeStatus(r, id = 'code-status') {
@@ -1123,11 +1143,24 @@ function codesView() {
       made.length ? h('div', { class: 'row' },
         h('button', { class: 'ghost', id: 'print-codes', onclick: () => window.print() }, 'Tulosta laput'),
         h('button', { class: 'ghost', id: 'copy-codes', onclick: async () => {
-          const text = [[0, 'TAVALLISET'], [1, 'RAJOITETUT']].map(([k, t]) => `${t}\n${made.filter((c) => c.kind === k).map((c) => c.code).join('\n')}`).join('\n\n');
-          await navigator.clipboard.writeText(text);
-          setMsg('codes', 'Koodit kopioitu leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.', 'ok');
+          const text = [[0, 'TAVALLISET'], [1, 'RAJOITETUT']].filter(([k]) => made.some((c) => c.kind === k))
+            .map(([k, t]) => `${t}\n${made.filter((c) => c.kind === k).map((c) => c.code).join('\n')}`).join('\n\n');
+          // Leikepöytä-API ei toimi kaikissa selaimissa: varalla vanha kopiointitapa, ja
+          // jos sekään ei onnistu, koodit näytetään tekstinä käsin kopioitavaksi.
+          let ok = false;
+          try { await navigator.clipboard.writeText(text); ok = true; } catch {
+            const ta = h('textarea', { readonly: true }, text);
+            document.body.append(ta);
+            ta.select();
+            try { ok = document.execCommand('copy'); } catch { ok = false; }
+            ta.remove();
+          }
+          G.form.copyText = ok ? null : text;
+          setMsg('copy', ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.` : 'Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.', ok ? 'ok' : 'error');
           render();
-        } }, 'Kopioi tekstinä')) : null),
+        } }, 'Kopioi tekstinä')) : null,
+      message('copy'),
+      G.form.copyText ? h('textarea', { id: 'copy-text', readonly: true, rows: '8', class: 'wordinput', onfocus: (e) => e.target.select() }, G.form.copyText) : null),
     made.length ? h('section', { class: 'card', id: 'codes-out' }, list(0, 'Tavalliset'), list(1, 'Rajoitetut')) : null,
   ];
 }

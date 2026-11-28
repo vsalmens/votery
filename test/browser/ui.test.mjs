@@ -351,6 +351,10 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.equal((await s.admin('close', { round: 2 })).ok, true);
     const st = await storage(p);
     assert.equal(JSON.stringify(st.local).includes(code), false, 'koodeja ei tallenneta selaimeen');
+    // Kopiointi antaa palautteen painikkeen vieressä, onnistui se tai ei.
+    await p.click('#copy-codes');
+    await p.waitForSelector('#msg-copy');
+    assert.match(await p.textContent('#msg-copy'), /Kopioitu \d+ koodia|Valitse ja kopioi/);
   });
 
   await t.test('yhteislaite: yksi käynti lipunhaun aikana, äänet lähtevät vasta äänestyksen avauduttua', async () => {
