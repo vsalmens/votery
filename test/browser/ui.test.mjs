@@ -355,6 +355,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     await p.click('#copy-codes');
     await p.waitForSelector('#msg-copy');
     assert.match(await p.textContent('#msg-copy'), /Kopioitu \d+ koodia|Valitse ja kopioi/);
+    // Kierroksen 1 lipunhaku päättyi ennen näitä koodeja: sen luku ei muutu.
+    assert.deepEqual((await s.round(1)).codes, before);
+    await chair.waitForFunction((n) => document.querySelector('#count-codes')?.textContent === n, String(before.regular));
   });
 
   await t.test('yhteislaite: yksi käynti lipunhaun aikana, äänet lähtevät vasta äänestyksen avauduttua', async () => {

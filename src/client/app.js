@@ -284,10 +284,12 @@ function chestArt(a, b) {
 
 function countsBox(r, full) {
   const item = (label, value, id) => h('div', { class: 'count' }, h('div', { class: 'num', id }, value ?? '–'), h('div', { class: 'muted' }, label));
+  // Lipunhaun päätyttyä näytetään kierrokselle silloin jaettujen koodien määrä.
+  const codes = r.codes || G.st.codes;
   return h('div', { class: 'counts' },
-    G.st.codes.restricted
-      ? [item('tavallisia koodeja jaettu', G.st.codes.regular), item('rajoitettuja koodeja jaettu', G.st.codes.restricted)]
-      : item('koodeja jaettu', G.st.codes.regular),
+    codes.restricted
+      ? [item('tavallisia koodeja jaettu', codes.regular, 'count-codes'), item('rajoitettuja koodeja jaettu', codes.restricted)]
+      : item('koodeja jaettu', codes.regular, 'count-codes'),
     item('äänioikeutettuja läsnä', r.present, 'count-present'),
     item('lippuja haettu', r.tickets, 'count-tickets'),
     item('ääniä vastaanotettu', r.votes, 'count-votes'),
@@ -626,9 +628,9 @@ function auditorView() {
       }) : h('li', {}, 'Yhtään kierrosta ei ole vielä avattu.')) : null),
     h('section', { class: 'card' },
       h('h3', {}, 'Lukumäärät kierroksittain'),
-      h('p', { class: 'muted' }, st.codes.restricted ? `Koodeja jaettu: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.` : `Koodeja jaettu: ${st.codes.regular}.`),
+      h('p', { class: 'muted' }, st.codes.restricted ? `Koodeja jaettu nyt: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.` : `Koodeja jaettu nyt: ${st.codes.regular}.`, ' Taulukossa on kullekin kierrokselle lipunhaun päättyessä jaettu määrä.'),
       opened.length ? h('table', { class: 'nums', id: 'audit-counts' },
-        h('tr', {}, ['Kierros', 'Läsnä', 'Lippuja', 'Käytettyjä koodeja', 'Ääniä', 'Vääriä koodeja'].map((x) => h('th', {}, x))),
+        h('tr', {}, ['Kierros', 'Läsnä', 'Lippuja', 'Käytettyjä koodeja', 'Ääniä', 'Vääriä koodeja', 'Koodeja jaettu'].map((x) => h('th', {}, x))),
         opened.map((r) => {
           const used = G.boards[r.n]?.used.length;
           return h('tr', { 'data-round': r.n },
@@ -636,7 +638,8 @@ function auditorView() {
               flag(r.present == null || r.tickets <= r.present, 'lippuja yli läsnäolijoiden'),
               flag(r.votes <= r.tickets, 'ääniä yli lippujen'),
               flag(used == null || used === r.tickets, 'koodit ja liput eivät täsmää')),
-            h('td', {}, r.present ?? '–'), h('td', {}, r.tickets), h('td', {}, used ?? '–'), h('td', {}, r.votes), h('td', {}, r.bad));
+            h('td', {}, r.present ?? '–'), h('td', {}, r.tickets), h('td', {}, used ?? '–'), h('td', {}, r.votes), h('td', {}, r.bad),
+            h('td', {}, ((c) => c.regular + c.restricted)(r.codes || st.codes)));
         })) : h('p', { class: 'muted' }, 'Yhtään kierrosta ei ole vielä avattu.'),
       h('p', { class: 'muted' }, 'Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.')),
     opened.map((r) => {

@@ -200,7 +200,7 @@ export class Election extends DurableObject {
       tellers,
       rounds: rounds.map((r) => ({
         n: r.n, phase: r.phase, restricted: !!r.restricted, content: r.content, chash: r.chash,
-        present: r.present, bad: r.bad, rsaPub: r.rsa_pub ? JSON.parse(r.rsa_pub) : null,
+        present: r.present, bad: r.bad, codes: JSON.parse(this.meta(`codes:${r.n}`) || 'null'), rsaPub: r.rsa_pub ? JSON.parse(r.rsa_pub) : null,
         aPub: r.a_pub, bPub: r.b_pub, aPriv: r.a_priv, bPriv: r.b_priv,
         tickets: tickets[r.n] || 0, votes: votes[r.n] || 0, shown: this.meta(`shown_${r.n}`) === '1',
       })),
@@ -408,14 +408,26 @@ export class Election extends DurableObject {
 
   start({ round: n }) {
     if (this.round(n).phase !== 'tickets') fail(409, 'phase');
+    this.freezeCodes(n);
     this.sql.exec(`UPDATE rounds SET phase = 'voting' WHERE n = ?`, n);
     return { ok: true };
   }
+
+  codeCounts() {
+    const kinds = [0, 0];
+    for (const row of this.sql.exec('SELECT kind, COUNT(*) AS c FROM codes GROUP BY kind')) kinds[row.kind] = row.c;
+    return { regular: kinds[0], restricted: kinds[1] };
+  }
+
+  // Kun lipunhaku päättyy, kierrokselle jää talteen silloin jaettujen koodien määrä:
+  // myöhemmin luodut koodit eivät ole voineet olla tällä kierroksella käytössä.
+  freezeCodes(n) { this.setMeta(`codes:${n}`, JSON.stringify(this.codeCounts())); }
 
   // Lukitsee kierroksen pysyvästi ja tuhoaa sen RSA-yksityisavaimen.
   close({ round: n }) {
     const r = this.round(n);
     if (r.phase !== 'tickets' && r.phase !== 'voting') fail(409, 'phase');
+    if (r.phase === 'tickets') this.freezeCodes(n);
     this.sql.exec(`UPDATE rounds SET phase = 'closed', rsa_priv = NULL WHERE n = ?`, n);
     this.keys.delete(`${n}:private`);
     return { ok: true };

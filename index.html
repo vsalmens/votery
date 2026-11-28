@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rC1IgxNkUE+Gu0NJZfiB/Omn0kZYTtOPG5/tHfBjjCU=' 'wasm-unsafe-eval'; style-src 'sha256-/Bkk2+HSIKcXYWltkNxj3yw/031B63ce/TsyueXZ85c='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3jOZGGUNybDROLlC7c8PpCFBsk3VKWo3kCWMsa6/MD4=' 'wasm-unsafe-eval'; style-src 'sha256-/Bkk2+HSIKcXYWltkNxj3yw/031B63ce/TsyueXZ85c='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6627,10 +6627,11 @@ ${words.join("-")}`));
   }
   function countsBox(r2, full) {
     const item = (label, value, id) => h2("div", { class: "count" }, h2("div", { class: "num", id }, value ?? "–"), h2("div", { class: "muted" }, label));
+    const codes = r2.codes || G2.st.codes;
     return h2(
       "div",
       { class: "counts" },
-      G2.st.codes.restricted ? [item("tavallisia koodeja jaettu", G2.st.codes.regular), item("rajoitettuja koodeja jaettu", G2.st.codes.restricted)] : item("koodeja jaettu", G2.st.codes.regular),
+      codes.restricted ? [item("tavallisia koodeja jaettu", codes.regular, "count-codes"), item("rajoitettuja koodeja jaettu", codes.restricted)] : item("koodeja jaettu", codes.regular, "count-codes"),
       item("äänioikeutettuja läsnä", r2.present, "count-present"),
       item("lippuja haettu", r2.tickets, "count-tickets"),
       item("ääniä vastaanotettu", r2.votes, "count-votes"),
@@ -7073,11 +7074,11 @@ npm ci && npm run verify`),
         "section",
         { class: "card" },
         h2("h3", {}, "Lukumäärät kierroksittain"),
-        h2("p", { class: "muted" }, st2.codes.restricted ? `Koodeja jaettu: tavallisia ${st2.codes.regular}, rajoitettuja ${st2.codes.restricted}.` : `Koodeja jaettu: ${st2.codes.regular}.`),
+        h2("p", { class: "muted" }, st2.codes.restricted ? `Koodeja jaettu nyt: tavallisia ${st2.codes.regular}, rajoitettuja ${st2.codes.restricted}.` : `Koodeja jaettu nyt: ${st2.codes.regular}.`, " Taulukossa on kullekin kierrokselle lipunhaun päättyessä jaettu määrä."),
         opened.length ? h2(
           "table",
           { class: "nums", id: "audit-counts" },
-          h2("tr", {}, ["Kierros", "Läsnä", "Lippuja", "Käytettyjä koodeja", "Ääniä", "Vääriä koodeja"].map((x2) => h2("th", {}, x2))),
+          h2("tr", {}, ["Kierros", "Läsnä", "Lippuja", "Käytettyjä koodeja", "Ääniä", "Vääriä koodeja", "Koodeja jaettu"].map((x2) => h2("th", {}, x2))),
           opened.map((r2) => {
             const used = G2.boards[r2.n]?.used.length;
             return h2(
@@ -7095,7 +7096,8 @@ npm ci && npm run verify`),
               h2("td", {}, r2.tickets),
               h2("td", {}, used ?? "–"),
               h2("td", {}, r2.votes),
-              h2("td", {}, r2.bad)
+              h2("td", {}, r2.bad),
+              h2("td", {}, ((c2) => c2.regular + c2.restricted)(r2.codes || st2.codes))
             );
           })
         ) : h2("p", { class: "muted" }, "Yhtään kierrosta ei ole vielä avattu."),
