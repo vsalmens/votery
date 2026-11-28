@@ -232,15 +232,14 @@ const setMsg = (id, text, kind) => { G.msg[id] = text ? { text, kind } : null; }
 
 // --- Yhteiset osat ---------------------------------------------------------
 
-function questionBox(r, check) {
+function questionBox(r) {
   const c = G.content[r.n];
   if (!c) return null;
   if (c.error) return h('p', { class: 'note error' }, `Kierroksen sisältöä ei voi varmentaa: ${c.error}`);
   return h('div', { class: 'question' },
     h('div', { class: 'muted' }, `Kierros ${r.n}`, r.restricted ? ' · rajoitettu' : ''),
     h('h2', {}, c.question),
-    h('p', { class: 'muted' }, c.k === 1 ? 'Valitaan yksi.' : `Valitaan enintään ${c.k}.`, ' Tyhjä ääni on aina mahdollinen.'),
-    check ? h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words', id: 'content-check' }, hashWords(r.chash))) : null);
+    h('p', { class: 'muted' }, c.k === 1 ? 'Valitaan yksi.' : `Valitaan enintään ${c.k}.`, ' Tyhjä ääni on aina mahdollinen.'));
 }
 
 // Kuvitukset ovat kiinteitä SVG-merkkijonoja (ei käyttäjän dataa), siksi innerHTML.
@@ -673,7 +672,7 @@ function meetingView() {
   } else {
     const over = r.present != null && r.tickets > r.present;
     stage = h('section', { class: 'card stage' },
-      questionBox(r, true),
+      questionBox(r),
       G.content[r.n] && !G.content[r.n].error && r.phase !== 'closed' ? h('ol', { class: 'options' }, G.content[r.n].options.map((o) => h('li', {}, o))) : null,
       h('div', { class: 'phases' }, ['tickets', 'voting', 'closed'].map((p) => h('span', { class: p === r.phase ? 'on' : '', 'data-phase': p }, PHASES[p]))),
       over ? h('p', { class: 'note alarm', id: 'over-warning' }, `Varoitus: lippuja on haettu ${r.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r.present}.`) : null,
@@ -1133,7 +1132,7 @@ function codesView() {
   ];
 }
 
-const VIEWS = { '': ['Äänestys', voterView], tarkastus: ['Tarkastus', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
+const VIEWS = { '': ['Äänestys', voterView], tarkastus: ['Tarkastus', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Luo koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
 
 const root = document.getElementById('app');
 

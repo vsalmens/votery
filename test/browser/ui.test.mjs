@@ -132,7 +132,7 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
       await p.click('#save-code');
       await p.waitForSelector('#get-ticket');
       assert.equal(await p.locator('#content-check').count(), 0, 'sisällön tarkiste ei ole äänestäjän näytöllä');
-      assert.equal(await chair.locator('#content-check').count(), 1);
+      assert.equal(await chair.locator('#content-check').count(), 0);
       await p.click('#get-ticket');
       await p.waitForSelector('#ticket-ok');
       const st = await storage(p);
