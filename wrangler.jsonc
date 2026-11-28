@@ -8,7 +8,7 @@
   "observability": { "enabled": false },
   "vars": {
     // Vain ensimmäisen kokouksen alkuarvot. Uusi kokous aloitetaan sivulta
-    // (Kokous -> Puheenjohtaja -> Kokouksen hallinta).
+    // (Kokous -> Hallinta -> Salasana ja uusi kokous).
     "ELECTION": "harjoitus-3",
     "ROUNDS": "20"
   },

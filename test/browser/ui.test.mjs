@@ -232,15 +232,15 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     const wrong = spoken.split(' ').reverse().join(' ');
     await chair.fill('#key-B', wrong);
     await chair.click('#key-B-send');
-    await chair.waitForSelector('#msg-chair');
-    assert.match(await chair.textContent('#msg-chair'), /eivät vastaa/);
+    await chair.waitForSelector('#msg-key-B');
+    assert.match(await chair.textContent('#msg-key-B'), /eivät vastaa/);
     await chair.fill('#key-B', spoken);
     await chair.click('#key-B-send');
     await chair.waitForSelector('#lock-B.open');
     await b.waitForSelector('#released-1');
     assert.equal(await chair.locator('#result').count(), 0, 'tulos näytetään vasta puheenjohtajan komennosta');
     // Tulos ei näy äänestäjälle ennen puheenjohtajan laskentakomentoa, vaikka lukot on avattu.
-    await pages.voter1.waitForFunction(() => /puheenjohtaja laskee tuloksen/.test(document.body.innerText), null, { timeout: 15000 });
+    await pages.voter1.waitForFunction(() => /Tulos näkyy kaikille yhtä aikaa/.test(document.body.innerText), null, { timeout: 15000 });
     assert.equal(await pages.voter1.locator('#result').count(), 0);
     assert.equal((await s.round(1)).shown, false);
     await chair.click('#count');
@@ -255,8 +255,16 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   await t.test('äänestäjä löytää oman rivinsä ja näkee koodinsa käytetyksi', async () => {
     const p = pages.voter0;
     await p.waitForSelector('#own-row', { timeout: 15000 });
-    assert.match(await p.textContent('#own-row'), /Aino.*oma lippusi/);
-    assert.equal(await p.locator('.rows tr').count(), 3);
+    assert.match(await p.textContent('#own-row'), /Oma äänesi.*Aino/s);
+    // Sivu, jolla ei ole lippua, näkee saman tuloksen ilman omaa ääntä.
+    await pages.thief.waitForSelector('#result', { timeout: 15000 });
+    assert.equal(await pages.thief.locator('#own-row, #own-missing').count(), 0);
+    assert.equal(await p.locator('.rows').count(), 0, 'äänestäjän näkymässä ei listata muiden lippuja ja ääniä');
+    assert.equal(await p.locator('#count-tickets').count(), 0);
+    // Kaikki äänet ovat Kokous-näkymässä tuloksen alla.
+    assert.equal(await chair.locator('.rows tr').count(), 3);
+    // Rajoitettuja koodeja on jaettu, joten ne eritellään.
+    assert.match(await chair.locator('.counts').first().textContent(), /rajoitettuja koodeja jaettu/);
     await p.waitForSelector('#code-status');
     assert.match(await p.textContent('#code-status'), /Koodisi on merkitty käytetyksi/);
     await p.click('#show-check');
@@ -415,20 +423,22 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.match(fresh, /^[a-z]+(-[a-z]+){5}$/);
     await chair.click('#secret-set');
     await chair.click('#secret-set-yes');
-    await chair.waitForSelector('#msg-manage.ok');
+    await chair.waitForSelector('#msg-secret.ok');
     assert.equal((await s.call('/admin/ping', {}, fresh)).ok, true);
 
     await chair.fill('#new-name', 'testi');
     await chair.click('#new-election');
     await chair.click('#new-election-yes');
-    await chair.waitForSelector('#msg-manage.error');
-    assert.match(await chair.textContent('#msg-manage'), /erota nykyisestä/);
+    await chair.waitForSelector('#msg-newel.error');
+    assert.match(await chair.textContent('#msg-newel'), /erota nykyisestä/);
     await chair.fill('#new-name', 'Uusi-Kokous');
     await chair.fill('#new-rounds', '2');
     await chair.click('#new-election');
     await chair.click('#new-election-yes');
-    await chair.waitForSelector('#msg-manage.ok');
+    await chair.waitForSelector('#msg-newel.ok');
     const st = await s.state();
+    // Uudessa kokouksessa ei ole rajoitettuja koodeja: niitä ei mainita missään.
+    assert.doesNotMatch(await chair.evaluate(() => document.getElementById('app').innerText), /rajoitet/i);
     assert.equal(st.election, 'uusi-kokous');
     assert.equal(st.rounds.length, 2);
     assert.deepEqual(st.codes, { regular: 0, restricted: 0 });

@@ -9,7 +9,7 @@
 // rajoitetut tulostuvat erikseen. Skriptin voi ajaa uudelleen, jos koodeja
 // tarvitaan lisää; olemassa olevan koodin lajia ei voi muuttaa.
 //
-// Hallintasalaisuus luetaan ympäristömuuttujasta VOTERY_ADMIN tai kysytään.
+// Hallintasalasana luetaan ympäristömuuttujasta VOTERY_ADMIN tai kysytään.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
@@ -30,7 +30,7 @@ const list = readFileSync(`${root}wordlist/fi-7776.txt`, 'utf8').trim().split('\
 let secret = process.env.VOTERY_ADMIN;
 if (!secret) {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
-  secret = (await rl.question('Hallintasalaisuus: ')).trim();
+  secret = (await rl.question('Hallintasalasana: ')).trim();
   rl.close();
 }
 

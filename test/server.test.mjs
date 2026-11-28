@@ -341,7 +341,7 @@ test('koodiskripti: luo molemmat lajit, vie vain tiivisteet ja koodit kelpaavat'
   assert.equal((await s.admin('close', { round: 5 })).ok, true);
 });
 
-test('hallintasalaisuuden vaihto sivulta', async () => {
+test('hallintasalasanan vaihto sivulta', async () => {
   const fresh = 'uusi-salaisuus-abcdefgh';
   assert.equal((await s.admin('secret', { secret: 'lyhyt' })).error, 'weak_secret');
   assert.equal((await s.admin('secret', { secret: 'ääkkösiä-ei-sallita-tässä' })).error, 'weak_secret');
@@ -354,7 +354,7 @@ test('hallintasalaisuuden vaihto sivulta', async () => {
   assert.equal((await s.call('/admin/ping', {}, 'toinen-salaisuus-abcdefgh')).ok, true);
 });
 
-test('uusi kokous sivulta: tyhjentää kaiken ja säilyttää hallintasalaisuuden', async () => {
+test('uusi kokous sivulta: tyhjentää kaiken ja säilyttää hallintasalasanan', async () => {
   const secret = 'toinen-salaisuus-abcdefgh';
   const old = await s.state();
   assert.equal((await s.call('/admin/new-election', { name: 'kevät-2027', rounds: 3 })).status, 401);
@@ -373,7 +373,7 @@ test('uusi kokous sivulta: tyhjentää kaiken ja säilyttää hallintasalaisuude
   assert.ok(st.rounds.every((r) => r.phase === 'new' && !r.aPub && !r.bPub && !r.content && r.tickets === 0 && r.votes === 0));
   assert.equal(st.tellers.A.confirmed, false);
   assert.equal((await s.board(1)).used.length, 0);
-  // Vanha koodi ei kelpaa, hallintasalaisuus kelpaa edelleen.
+  // Vanha koodi ei kelpaa, hallintasalasana kelpaa edelleen.
   assert.equal((await s.call('/admin/ping', {}, secret)).ok, true);
   const db = new DatabaseSync(s.sqliteFiles().find((f) => /Election/.test(f) && !/metadata/.test(f)), { readOnly: true });
   for (const t of ['votes', 'used', 'codes']) assert.equal(db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c, 0);

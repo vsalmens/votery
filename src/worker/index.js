@@ -154,7 +154,7 @@ export class Election extends DurableObject {
     if (given !== stored && given !== envHash) fail(401, 'unauthorized');
   }
 
-  // Hallintasalaisuuden vaihto sivulta. Vanha sivulta asetettu salaisuus lakkaa kelpaamasta.
+  // Hallintasalasanan vaihto sivulta. Vanha sivulta asetettu salaisuus lakkaa kelpaamasta.
   async setSecret({ secret }) {
     // Vain ASCII: salaisuus kulkee HTTP-otsakkeessa, jossa muut merkit eivät ole luotettavia.
     if (typeof secret !== 'string' || !/^[\x21-\x7e]{16,200}$/.test(secret)) fail(400, 'weak_secret');
@@ -162,7 +162,7 @@ export class Election extends DurableObject {
     return { ok: true };
   }
 
-  // Uusi kokous sivulta: tyhjentää kaiken paitsi hallintasalaisuuden.
+  // Uusi kokous sivulta: tyhjentää kaiken paitsi hallintasalasanan.
   newElection({ name, rounds = 20 }) {
     if (typeof name !== 'string' || !/^[a-z0-9åäö][a-z0-9åäö-]{2,39}$/.test(name)) fail(400, 'bad_name');
     if (!Number.isInteger(rounds) || rounds < 1 || rounds > 99) fail(400, 'bad_request');

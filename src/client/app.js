@@ -78,8 +78,8 @@ const keyId = (n) => `${G.st.election}:${n}`;
 const ERRORS = {
   network: 'Yhteys palvelimeen ei toimi. Yritä uudelleen.',
   phase: 'Toiminto ei ole mahdollinen kierroksen tässä vaiheessa.',
-  unauthorized: 'Hallintasalaisuus on väärä.',
-  admin_not_configured: 'Palvelimelle ei ole asetettu hallintasalaisuutta.',
+  unauthorized: 'Hallintasalasana on väärä.',
+  admin_not_configured: 'Palvelimelle ei ole asetettu hallintasalasanaa.',
   locked: 'Kierroksen sisältö on jo lukittu.',
   round_active: 'Edellinen kierros on vielä kesken.',
   tellers_not_ready: 'Ääntenlaskijoiden avaimia ei ole vielä luotu ja vahvistettu.',
@@ -88,7 +88,7 @@ const ERRORS = {
   teller_registered: 'Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.',
   teller_confirmed: 'Tämän ääntenlaskijan avaimet on jo vahvistettu.',
   wrong_key: 'Avain ei vastaa palvelimelle rekisteröityä avainta.',
-  weak_secret: 'Hallintasalaisuudessa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.',
+  weak_secret: 'Hallintasalasanassa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.',
   bad_name: 'Kokouksen nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja, 3–40 merkkiä.',
   same_name: 'Uuden kokouksen nimen pitää erota nykyisestä.',
   bad_request: 'Virheellinen pyyntö.',
@@ -103,7 +103,7 @@ const lastClosed = () => [...G.st.rounds].reverse().find((r) => r.phase === 'clo
 const unlocked = (r) => r.phase === 'closed' && r.aPriv && r.bPriv;
 // Tulos näytetään kaikille yhtä aikaa vasta, kun puheenjohtaja on antanut laskentakomennon.
 const counted = (r) => unlocked(r) && r.shown;
-const route = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/^tarkastaja$/, 'tarkastus');
+const route = () => location.hash.replace(/^#\/?/, '').split('?')[0].replace(/^tarkastaja$/, 'tarkastus').replace(/^taulu$/, 'kokous');
 
 // --- Tilan haku ------------------------------------------------------------
 
@@ -127,7 +127,7 @@ function neededBoards() {
   const v = route();
   const st = G.st;
   if (v === 'tarkastus') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
-  if (v === 'taulu') return [boardRound()?.n].filter(Boolean);
+  if (v === 'kokous') return [stageRound()?.n].filter(Boolean);
   const r = activeRound() || lastClosed();
   return r ? [r.n] : [];
 }
@@ -216,6 +216,7 @@ function confirmButton(id, label, confirmLabel, fn, cls = 'danger') {
 async function act(fn) {
   if (G.busy) return;
   G.busy = true;
+  G.msg = {}; // vanha palaute pois: uusi näytetään painetun painikkeen vieressä
   render();
   try {
     await fn();
@@ -242,11 +243,28 @@ function questionBox(r, check) {
     check ? h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words', id: 'content-check' }, hashWords(r.chash))) : null);
 }
 
+// Kuvitukset ovat kiinteitä SVG-merkkijonoja (ei käyttäjän dataa), siksi innerHTML.
+function art(svg, label) {
+  const el = h('div', { class: 'art', role: 'img', 'aria-label': label });
+  el.innerHTML = svg;
+  return el;
+}
+const SKY = '<path d="M-30 120 C 70 30, 210 150, 420 50" fill="none" stroke="#2B3BFF" stroke-width="34" stroke-linecap="round"/><path d="M-30 104 C 80 24, 200 128, 420 34" fill="none" stroke="#7CF2C4" stroke-width="16" stroke-linecap="round"/><path d="M-30 142 C 90 66, 220 170, 420 78" fill="none" stroke="#FF8FB1" stroke-width="8" stroke-linecap="round"/>';
+const BOAT_ART = `<svg viewBox="0 0 390 300" aria-hidden="true"><rect width="390" height="300" fill="#080A26"/>${SKY}<circle cx="322" cy="118" r="22" fill="#FFF6C9"/><circle cx="40" cy="40" r="2" fill="#FBFBFF"/><circle cx="118" cy="150" r="2" fill="#FBFBFF"/><circle cx="246" cy="30" r="2.5" fill="#FBFBFF"/><circle cx="364" cy="170" r="2" fill="#FBFBFF"/><path d="M0 214 L14 186 L28 214 L40 178 L54 214 L70 190 L84 214 L98 172 L114 214 L390 214 L390 206 L372 214 L358 184 L344 214 L330 192 L316 214 L300 180 L286 214 L0 214 Z" fill="#141A52"/><rect y="212" width="390" height="88" fill="#1A2270"/><path d="M20 240 h50 M110 252 h36 M250 244 h60 M300 270 h44 M40 286 h64" stroke="#2B3BFF" stroke-width="4" stroke-linecap="round"/><path d="M150 236 Q195 270 244 236 L234 252 Q195 276 160 252 Z" fill="#C7773A"/><path d="M196 238 V150" stroke="#FBFBFF" stroke-width="4" stroke-linecap="round"/><path d="M202 152 L252 164 L246 222 L202 228 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="3" stroke-linejoin="round"/><path d="M212 172 h26 M212 186 h20" stroke="#0E1238" stroke-width="4" stroke-linecap="round"/><path d="M212 204 l7 7 l14 -16" fill="none" stroke="#2B3BFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// Äänet arkussa lautalla: kumpikin lukko piirretään tilansa mukaan.
+function chestArt(a, b) {
+  const lock = (x, open) => (open
+    ? `<rect x="${x}" y="184" width="40" height="34" fill="#7CF2C4" stroke="#0E1238" stroke-width="4"/><path d="M${x + 8} 184 v-12 a12 12 0 0 1 24 0" fill="none" stroke="#7CF2C4" stroke-width="6" stroke-linecap="round" transform="rotate(-28 ${x + 8} 184)"/>`
+    : `<rect x="${x}" y="184" width="40" height="34" fill="#0E1238" stroke="#0E1238" stroke-width="4"/><path d="M${x + 8} 184 v-10 a12 12 0 0 1 24 0 v10" fill="none" stroke="#0E1238" stroke-width="6"/><circle cx="${x + 20}" cy="200" r="4" fill="#FFD60A"/>`);
+  return `<svg viewBox="0 0 420 300" aria-hidden="true"><rect width="420" height="300" fill="#080A26"/><g transform="translate(0 -30)">${SKY}</g><circle cx="350" cy="110" r="20" fill="#FFF6C9"/><circle cx="50" cy="150" r="2" fill="#FBFBFF"/><circle cx="200" cy="30" r="2" fill="#FBFBFF"/><rect y="250" width="420" height="50" fill="#1A2270"/><path d="M20 286 h50 M330 282 h60" stroke="#2B3BFF" stroke-width="4" stroke-linecap="round"/><path d="M70 246 H350 M70 258 H350 M70 270 H350" stroke="#C7773A" stroke-width="10" stroke-linecap="round"/><rect x="120" y="150" width="180" height="92" fill="#FFD60A" stroke="#0E1238" stroke-width="4"/><path d="M120 150 Q210 96 300 150 Z" fill="#FFD60A" stroke="#0E1238" stroke-width="4" stroke-linejoin="round"/><path d="M120 178 H300" stroke="#0E1238" stroke-width="4"/>${lock(146, a)}${lock(234, b)}</svg>`;
+}
+
 function countsBox(r, full) {
   const item = (label, value, id) => h('div', { class: 'count' }, h('div', { class: 'num', id }, value ?? '–'), h('div', { class: 'muted' }, label));
   return h('div', { class: 'counts' },
-    item('tavallisia koodeja jaettu', G.st.codes.regular),
-    item('rajoitettuja koodeja jaettu', G.st.codes.restricted),
+    G.st.codes.restricted
+      ? [item('tavallisia koodeja jaettu', G.st.codes.regular), item('rajoitettuja koodeja jaettu', G.st.codes.restricted)]
+      : item('koodeja jaettu', G.st.codes.regular),
     item('äänioikeutettuja läsnä', r.present, 'count-present'),
     item('lippuja haettu', r.tickets, 'count-tickets'),
     item('ääniä vastaanotettu', r.votes, 'count-votes'),
@@ -265,7 +283,9 @@ function resultBox(r) {
         h('td', { class: 'bar' }, h('div', { style: { width: `${(100 * x.count) / max}%` } })),
         h('td', { class: 'n' }, String(x.count))))),
     h('div', { class: 'counts' },
-      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-cast' }, t.cast), h('div', { class: 'muted' }, 'annettuja ääniä (ilman tyhjiä ja hylättyjä)')),
+      // Monivalinnassa yksi äänestäjä antaa useita ääniä: näytetään sekä äänet että äänestäneet.
+      t.content.k > 1 ? h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-marks' }, t.results.reduce((a, x) => a + x.count, 0)), h('div', { class: 'muted' }, 'annettuja ääniä yhteensä')) : null,
+      h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-cast' }, t.cast), h('div', { class: 'muted' }, t.content.k > 1 ? 'äänestäneitä (ilman tyhjiä ja hylättyjä)' : 'annettuja ääniä (ilman tyhjiä ja hylättyjä)')),
       h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-blank' }, t.blank), h('div', { class: 'muted' }, 'tyhjiä')),
       h('div', { class: 'count' }, h('div', { class: 'num', id: 'res-rejected' }, t.rejected), h('div', { class: 'muted' }, 'hylättyjä'))),
     t.results.some((x) => x.tie && x.count > 0) ? h('p', { class: 'muted' }, 'Tasatilanteen arvonta tehdään kokoustilassa.') : null,
@@ -275,8 +295,13 @@ function resultBox(r) {
 function locksBox(r) {
   const lock = (slot, open) => h('div', { class: `lock ${open ? 'open' : ''}`, id: `lock-${slot}` },
     h('div', { class: 'num' }, open ? 'Avattu' : 'Lukossa'), h('div', { class: 'muted' }, `Ääntenlaskijan ${slot} avain`));
-  return h('div', { class: 'counts' }, lock('A', !!r.aPriv), lock('B', !!r.bPriv));
+  return h('div', { class: 'locks' },
+    art(chestArt(!!r.aPriv, !!r.bPriv), `Äänet arkussa lautalla. Lukko A on ${r.aPriv ? 'auki' : 'kiinni'}, lukko B on ${r.bPriv ? 'auki' : 'kiinni'}.`),
+    h('div', { class: 'counts' }, lock('A', !!r.aPriv), lock('B', !!r.bPriv),
+      h('p', { class: 'muted' }, 'Äänet aukeavat vasta, kun molemmat lukot on avattu. Yksi avain ei riitä.')));
 }
+
+const choiceText = (t, row) => (row.status === 'ok' ? row.choices.map((c) => t.content.options[c]).join(', ') : row.status === 'blank' ? 'tyhjä' : 'hylätty');
 
 function voteRows(r) {
   const t = G.tallies[r.n];
@@ -284,19 +309,20 @@ function voteRows(r) {
   if (!t || t.error || !b) return null;
   const mine = load(`r${r.n}`)?.ticketId;
   return h('div', { class: 'rows' },
-    h('h3', {}, `Liput ja äänet (${t.rows.length})`),
+    h('h3', {}, `Lipputunnisteet ja äänet (${t.rows.length})`),
+    h('p', { class: 'muted' }, 'Jokainen rivi on yksi ääni. Lipputunniste ei kerro, kenen ääni on; äänestäjä tunnistaa omansa omalta laitteeltaan.'),
     h('table', { class: 'list' },
       t.rows.map((row) => h('tr', { class: row.ticket === mine ? 'own' : '', id: row.ticket === mine ? 'own-row' : null },
         h('td', { class: 'words' }, words3(row.num)),
-        h('td', {}, row.status === 'ok' ? row.choices.map((c) => t.content.options[c]).join(', ') : row.status === 'blank' ? 'tyhjä' : 'hylätty'),
+        h('td', {}, choiceText(t, row)),
         h('td', { class: 'muted' }, row.ticket === mine ? 'oma lippusi' : '')))));
 }
 
-function myCodeStatus(r) {
+function myCodeStatus(r, id = 'code-status') {
   const b = G.boards[r.n];
   if (G.myChk == null || !b) return null;
   const used = b.used.some((u) => u.chk === G.myChk);
-  return h('p', { class: `note ${used ? 'ok' : 'info'}`, id: 'code-status' },
+  return h('p', { class: `note ${used ? 'ok' : 'info'}`, id },
     used ? `Koodisi on merkitty käytetyksi kierroksella ${r.n}.` : `Koodiasi ei ole käytetty kierroksella ${r.n}.`);
 }
 
@@ -304,6 +330,7 @@ function myCodeStatus(r) {
 
 function codeEntry() {
   return h('section', { class: 'card' },
+    art(BOAT_ART, 'Kaarnalaiva purjehtii yöllä järvellä revontulten alla, purjeena keltainen äänestyslippu'),
     h('h2', {}, 'Anna äänestyskoodisi'),
     h('p', { class: 'muted' }, 'Neljä sanaa lapulta tai Zoom-yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti.'),
     wordField('code', CODE_WORDS, 'sana-sana-sana-sana'),
@@ -447,7 +474,7 @@ function voterView() {
     const last = lastClosed();
     return [
       h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.')),
-      last ? boardSection(last) : null,
+      last ? voterResult(last) : null,
       voterExtras(last),
     ];
   }
@@ -459,7 +486,7 @@ function voterView() {
     body = h('div', { class: 'note ok', id: 'vote-done' },
       h('h3', {}, 'Ääni annettu'),
       h('p', {}, 'Lipputunnisteesi: ', wordsEl(G.ticketNums?.[rec.ticketId])),
-      h('p', { class: 'muted' }, 'Löydät äänesi tulostaululta tällä tunnisteella, kun kierros on laskettu.'));
+      h('p', { class: 'muted' }, 'Näet oman äänesi tässä, kun tulos on laskettu. Kaikki äänet ovat Kokous-näkymässä.'));
   } else if (rec.vote && rec.error !== 'late') {
     body = h('div', { class: 'note info', id: 'vote-sending' }, h('h3', {}, 'Ääntä lähetetään'),
       h('p', {}, 'Lähetys tapahtuu satunnaisen, enintään 20 sekunnin viiveen jälkeen. Pidä tämä sivu auki.'));
@@ -483,39 +510,29 @@ function voterExtras(r) {
   return h('section', { class: 'card quiet' },
     code && G.form.showCheck ? h('div', { id: 'my-check' },
       h('p', {}, 'Koodisi tarkiste: ', wordsEl(G.myChk)),
-      r ? myCodeStatus(r) : null,
+      r ? myCodeStatus(r, 'code-status-check') : null,
       h('p', { class: 'muted' }, 'Tarkiste ei paljasta koodia. Esteellinen voi sen avulla osoittaa, ettei hänen koodiaan ole käytetty.')) : null,
     h('div', { class: 'row' },
       code ? h('button', { class: 'ghost', id: 'show-check', onclick: () => { G.form.showCheck = !G.form.showCheck; render(); } }, G.form.showCheck ? 'Piilota tarkiste' : 'Näytä koodini tarkiste') : null,
-      h('a', { class: 'button ghost', href: '#/taulu' }, 'Tulostaulu')));
+      h('a', { class: 'button ghost', href: '#/kokous' }, 'Tulos ja kaikki äänet')));
 }
 
-// --- Tulostaulu ------------------------------------------------------------
-
-function boardRound() {
-  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
-  return opened.find((r) => r.n === G.form.boardRound) || lastClosed() || opened[opened.length - 1];
-}
-
-function boardSection(r) {
+// Äänestäjän oma näkymä suljetusta kierroksesta: tulos ja oma ääni, ei muiden rivejä.
+function voterResult(r) {
+  const t = G.tallies[r.n];
+  // Oma ääni etsitään vain, jos tämä laite sai kuittauksen äänen vastaanotosta.
+  const rec = load(`r${r.n}`);
+  const mine = rec?.done ? rec.ticketId : null;
+  const done = counted(r) && t && !t.error;
+  const row = done && mine ? t.rows.find((x) => x.ticket === mine) : null;
   return h('section', { class: 'card' },
     questionBox(r),
-    r.phase !== 'closed' ? h('p', { class: 'note info' }, `Vaihe: ${PHASES[r.phase]}. Tulos näkyy, kun kierros on suljettu ja laskettu.`)
-      : !counted(r) ? h('p', { class: 'note info' }, 'Kierros on suljettu. Tulos näkyy kaikille yhtä aikaa, kun molemmat ääntenlaskijat ovat avanneet lukkonsa ja puheenjohtaja laskee tuloksen.') : null,
-    resultBox(r),
-    countsBox(r),
-    myCodeStatus(r),
-    voteRows(r));
-}
-
-function boardView() {
-  const opened = G.st.rounds.filter((r) => r.phase !== 'new');
-  const r = boardRound();
-  if (!r) return h('section', { class: 'card' }, h('h2', {}, 'Tulostaulu'), h('p', {}, 'Yhtään kierrosta ei ole vielä avattu.'));
-  return [
-    h('nav', { class: 'rounds' }, opened.map((o) => h('button', { class: o.n === r.n ? 'chip on' : 'chip', onclick: () => { G.form.boardRound = o.n; act(async () => {}); } }, `Kierros ${o.n}`))),
-    boardSection(r),
-  ];
+    counted(r) ? resultBox(r) : h('p', { class: 'note info' }, 'Kierros on suljettu. Tulos näkyy kaikille yhtä aikaa, kun molemmat lukot on avattu ja tulos laskettu.'),
+    row ? h('div', { class: 'note ok', id: 'own-row' }, h('h3', {}, 'Oma äänesi'),
+      h('p', {}, h('span', { class: 'chosen' }, choiceText(t, row))),
+      h('p', { class: 'muted' }, 'Lipputunnisteesi: ', wordsEl(row.num), '. Äänesi on mukana laskennassa.'))
+      : done && mine ? h('p', { class: 'note alarm', id: 'own-missing' }, 'Ääntäsi ei löydy lasketuista äänistä. Ilmoita heti puheenjohtajalle.') : null,
+    G.form.showCheck ? null : myCodeStatus(r));
 }
 
 // --- Tarkastus -------------------------------------------------------------
@@ -592,7 +609,7 @@ function auditorView() {
       }) : h('li', {}, 'Yhtään kierrosta ei ole vielä avattu.')) : null),
     h('section', { class: 'card' },
       h('h3', {}, 'Lukumäärät kierroksittain'),
-      h('p', { class: 'muted' }, `Koodeja jaettu: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.`),
+      h('p', { class: 'muted' }, st.codes.restricted ? `Koodeja jaettu: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.` : `Koodeja jaettu: ${st.codes.regular}.`),
       opened.length ? h('table', { class: 'nums', id: 'audit-counts' },
         h('tr', {}, ['Kierros', 'Läsnä', 'Lippuja', 'Käytettyjä koodeja', 'Ääniä', 'Vääriä koodeja'].map((x) => h('th', {}, x))),
         opened.map((r) => {
@@ -611,7 +628,8 @@ function auditorView() {
         h('h3', {}, `Kierros ${r.n}`, r.restricted ? ' (rajoitettu)' : '', ` · ${PHASES[r.phase]}`),
         h('p', { class: 'muted' }, G.content[r.n]?.question || ''),
         h('p', { class: 'muted' }, 'Sisällön tarkiste: ', h('span', { class: 'words' }, hashWords(r.chash))),
-        h('p', {}, 'Käytettyjen koodien tarkisteet:'),
+        h('p', {}, `Käytettyjen koodien tarkisteet (${b ? b.used.length : '–'})`),
+        h('p', { class: 'muted' }, 'Nämä ovat koodien tarkisteita: niistä näkee, millä koodeilla on haettu lippu. Ne eivät ole lipputunnisteita, eikä niistä voi päätellä, kuka äänesti mitä. Lipputunnisteet ja äänet ovat Kokous-näkymässä.'),
         b ? h('ul', { class: 'checks', 'data-round': r.n }, b.used.map((u) => h('li', { class: u.chk === target ? 'used' : '' },
           h('span', { class: 'words' }, words3(u.chk)), u.kind === 1 ? h('span', { class: 'tag' }, 'rajoitettu') : null))) : null);
     }),
@@ -630,8 +648,12 @@ async function admin(path, body, msgId = 'chair') {
   return res;
 }
 
+// Näytettävä kierros: oletuksena kesken oleva tai viimeksi suljettu. Käsin tehty
+// valinta on voimassa, kunnes kierroksen tilanne muuttuu (uusi kierros avataan).
+const stageKey = () => `${activeRound()?.n || 0}:${lastClosed()?.n || 0}`;
 function stageRound() {
-  return activeRound() || G.st.rounds.find((r) => r.n === G.form.stage && r.phase === 'closed') || lastClosed();
+  const pick = G.form.stage?.key === stageKey() ? G.st.rounds.find((r) => r.n === G.form.stage.n && r.phase !== 'new') : null;
+  return pick || activeRound() || lastClosed();
 }
 
 function meetingView() {
@@ -658,28 +680,30 @@ function meetingView() {
       r.present == null && r.tickets > 0 ? h('p', { class: 'note info', id: 'present-missing' }, 'Äänioikeutettujen läsnäolijoiden määrää ei ole kirjattu tälle kierrokselle.') : null,
       countsBox(r, true),
       r.phase === 'closed' ? [h('h3', {}, 'Kaksi lukkoa'), locksBox(r)] : [h('h3', {}, 'Ääntenlaskijoiden avaimet'), tellers],
-      counted(r) ? resultBox(r) : null,
-      unlocked(r) && !r.shown ? h('p', { class: 'note info' }, 'Molemmat lukot on avattu. Puheenjohtaja voi laskea tuloksen.') : null);
+      counted(r) ? [resultBox(r), voteRows(r)] : null,
+      unlocked(r) && !r.shown ? h('p', { class: 'note info' }, 'Molemmat lukot on avattu. Tulos voidaan laskea.') : null);
   }
-  return [stage, chairPanel(r)];
+  const opened = st.rounds.filter((x) => x.phase !== 'new');
+  const picker = opened.length > 1 ? h('nav', { class: 'rounds', id: 'round-picker' }, opened.map((o) => h('button', { class: o.n === r.n ? 'chip on' : 'chip', onclick: () => { G.form.stage = { n: o.n, key: stageKey() }; act(async () => {}); } }, `Kierros ${o.n}`))) : null;
+  return [picker, stage, chairPanel(r)];
 }
 
 function chairPanel(r) {
   const st = G.st;
-  if (!G.form.chairOpen) return h('section', { class: 'card quiet' }, h('button', { class: 'ghost', id: 'chair-open', onclick: () => { G.form.chairOpen = true; render(); } }, 'Puheenjohtaja'));
+  if (!G.form.chairOpen) return h('section', { class: 'card quiet' }, h('button', { class: 'ghost', id: 'chair-open', onclick: () => { G.form.chairOpen = true; render(); } }, 'Hallinta'));
   if (!secret()) {
-    return h('section', { class: 'card' }, h('h3', {}, 'Puheenjohtaja'),
-      h('input', { id: 'chair-secret', type: 'password', placeholder: 'Hallintasalaisuus', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
-      message('chair'),
+    return h('section', { class: 'card', id: 'chair' }, h('h3', {}, 'Hallinta'),
+      h('input', { id: 'chair-secret', type: 'password', placeholder: 'Hallintasalasana', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
       h('button', { class: 'primary', id: 'chair-login', onclick: () => act(async () => {
         sessionStorage.setItem('votery-admin', G.form.secret || '');
         G.form.secret = '';
-        await admin('ping', {});
-      }) }, 'Kirjaudu'));
+        await admin('ping', {}, 'login');
+      }) }, 'Kirjaudu'),
+      message('login'));
   }
   const next = st.rounds.find((x) => x.phase === 'new');
   const active = activeRound();
-  const parts = [h('h3', {}, 'Puheenjohtajan komennot'), message('chair')];
+  const parts = [];
 
   for (const slot of ['A', 'B']) {
     const t = st.tellers[slot];
@@ -687,9 +711,10 @@ function chairPanel(r) {
       parts.push(h('div', { class: 'cmd' },
         h('p', {}, `Ääntenlaskija ${slot} lukee omalta laitteeltaan avaintensa tunnisteen. Vahvista, jos se on: `, wordsEl(t.fingerprint)),
         h('div', { class: 'row' },
-          h('button', { class: 'primary', id: `confirm-${slot}`, disabled: G.busy, onclick: () => act(() => admin('teller-confirm', { slot, fingerprint: t.fingerprint })) }, `Vahvista ${slot}`),
-          h('button', { class: 'ghost', disabled: G.busy, onclick: () => act(() => admin('teller-reset', { slot })) }, 'Hylkää avaimet'))));
-    } else if (!t.registered) parts.push(h('p', { class: 'muted' }, `Ääntenlaskija ${slot} ei ole vielä luonut avaimia (näkymä: Ääntenlaskija).`));
+          h('button', { class: 'primary', id: `confirm-${slot}`, disabled: G.busy, onclick: () => act(() => admin('teller-confirm', { slot, fingerprint: t.fingerprint }, `teller-${slot}`)) }, `Vahvista ${slot}`),
+          h('button', { class: 'ghost', disabled: G.busy, onclick: () => act(() => admin('teller-reset', { slot }, `teller-${slot}`)) }, 'Hylkää avaimet')),
+        message(`teller-${slot}`)));
+    } else if (!t.registered) parts.push(h('div', { class: 'cmd' }, h('p', { class: 'muted' }, `Ääntenlaskija ${slot} ei ole vielä valinnut rooliaan (näkymä: Ääntenlaskija).`)));
   }
 
   if (active || r) {
@@ -700,23 +725,26 @@ function chairPanel(r) {
         h('input', { id: 'present', type: 'number', min: '0', inputmode: 'numeric', value: G.form.present ?? '', oninput: (e) => { G.form.present = e.target.value; } }),
         h('button', { class: 'ghost', id: 'present-save', disabled: G.busy, onclick: () => act(async () => {
           const count = parseInt(G.form.present, 10);
-          if (!(count >= 0)) return setMsg('chair', 'Anna läsnäolijoiden määrä numerona.');
-          const res = await admin('present', { round: cur.n, count });
-          if (res.ok) G.form.present = '';
-        }) }, 'Kirjaa'))));
+          if (!(count >= 0)) return setMsg('present', 'Anna läsnäolijoiden määrä numerona.');
+          const res = await admin('present', { round: cur.n, count }, 'present');
+          if (res.ok) { G.form.present = ''; setMsg('present', `Kirjattu: ${count}.`, 'ok'); }
+        }) }, 'Kirjaa')),
+      message('present')));
   }
 
   if (active?.phase === 'tickets') {
     parts.push(h('div', { class: 'cmd' },
       h('p', {}, 'Kun kaikki äänioikeutetut ovat hakeneet lipun ja määrä täsmää, avaa äänestys. Lippuja ei voi hakea sen jälkeen.'),
       h('div', { class: 'row' },
-        confirmButton('start', 'Avaa äänestys', 'Vahvista: avaa äänestys', () => act(() => admin('start', { round: active.n })), 'primary'),
-        confirmButton('abort', 'Keskeytä kierros', 'Vahvista: sulje kierros pysyvästi', () => act(() => admin('close', { round: active.n }))))));
+        confirmButton('start', 'Avaa äänestys', 'Vahvista: avaa äänestys', () => act(() => admin('start', { round: active.n }, 'phase')), 'primary'),
+        confirmButton('abort', 'Keskeytä kierros', 'Vahvista: sulje kierros pysyvästi', () => act(() => admin('close', { round: active.n }, 'phase')))),
+      message('phase')));
   }
   if (active?.phase === 'voting') {
     parts.push(h('div', { class: 'cmd' },
       h('p', {}, 'Sulje vasta, kun äänimäärä on pysynyt paikallaan vähintään 30 sekuntia: äänet lähtevät satunnaisella viiveellä.'),
-      confirmButton('close', 'Sulje kierros', 'Vahvista: sulje pysyvästi', () => act(() => admin('close', { round: active.n })))));
+      confirmButton('close', 'Sulje kierros', 'Vahvista: sulje pysyvästi', () => act(() => admin('close', { round: active.n }, 'phase'))),
+      message('phase')));
   }
   if (!active && r && r.phase === 'closed' && !r.shown) {
     parts.push(h('div', { class: 'cmd' },
@@ -726,14 +754,16 @@ function chairPanel(r) {
         wordField(`key-${slot}`, P.TELLER_WORDS, 'sana-sana-sana-…'),
         h('button', { class: 'ghost', id: `key-${slot}-send`, disabled: G.busy, onclick: () => act(async () => {
           const w = validWords(`key-${slot}`, P.TELLER_WORDS);
-          if (!w) return setMsg('chair', `Tarvitaan ${P.TELLER_WORDS} sanalistan sanaa.`);
+          if (!w) return setMsg(`key-${slot}`, `Tarvitaan ${P.TELLER_WORDS} sanalistan sanaa.`);
           const k = await P.tellerKeyFromWords(w);
-          if (k.pub !== r[`${slot.toLowerCase()}Pub`]) return setMsg('chair', `Sanat eivät vastaa ääntenlaskijan ${slot} avainta. Tarkista sanat.`);
+          if (k.pub !== r[`${slot.toLowerCase()}Pub`]) return setMsg(`key-${slot}`, `Sanat eivät vastaa ääntenlaskijan ${slot} avainta. Tarkista sanat.`);
           const res = await api('/teller/release', { round: r.n, slot, priv: k.priv });
-          setMsg('chair', res.error ? errText(res.error) : null);
+          setMsg(`key-${slot}`, res.error ? errText(res.error) : null);
           if (!res.error) G.form[`key-${slot}`] = '';
-        }) }, `Avaa ${slot}:n lukko sanoilla`))),
-      h('button', { class: 'primary', id: 'count', disabled: !unlocked(r) || G.busy, onclick: () => act(() => admin('count', { round: r.n })) }, 'Laske tulos')));
+        }) }, `Avaa ${slot}:n lukko sanoilla`),
+        message(`key-${slot}`))),
+      h('button', { class: 'primary', id: 'count', disabled: !unlocked(r) || G.busy, onclick: () => act(() => admin('count', { round: r.n }, 'count')) }, 'Laske tulos'),
+      message('count')));
   }
   if (!active && next) {
     const f = (G.form.open ||= { question: '', options: '', k: '1', restricted: false });
@@ -743,35 +773,29 @@ function chairPanel(r) {
       h('label', { for: 'q' }, 'Kysymys'),
       h('input', { id: 'q', type: 'text', value: f.question, oninput: set('question'), maxlength: '300' }),
       h('label', { for: 'opts' }, `Vaihtoehdot, yksi rivilleen (enintään ${MAX_OPTIONS}). Tyhjä ääni lisätään automaattisesti.`),
-      h('textarea', { id: 'opts', rows: '5', oninput: set('options') }, f.options),
+      h('textarea', { id: 'opts', rows: '4', oninput: set('options') }, f.options),
       h('label', { for: 'k' }, 'Valintojen enimmäismäärä'),
       h('input', { id: 'k', type: 'number', min: '1', inputmode: 'numeric', value: f.k, oninput: set('k') }),
-      h('label', { class: 'check' }, h('input', { id: 'restricted', type: 'checkbox', checked: f.restricted, onchange: set('restricted') }), ' Rajoitettu kierros: rajoitetut koodit eivät kelpaa'),
+      st.codes.restricted ? h('label', { class: 'check' }, h('input', { id: 'restricted', type: 'checkbox', checked: f.restricted, onchange: set('restricted') }), ' Rajoitettu kierros: rajoitetut koodit eivät kelpaa') : null,
       h('p', { class: 'muted' }, 'Sisältö lukitaan heti, eikä sitä voi muuttaa. Lipunhaku alkaa samalla.'),
       confirmButton('open', 'Avaa kierros ja lukitse sisältö', 'Vahvista: lukitse ja avaa lipunhaku', () => act(async () => {
         const options = f.options.split('\n').map((x) => x.trim()).filter(Boolean);
-        const res = await admin('open', { round: next.n, question: f.question.trim(), options, k: parseInt(f.k, 10), restricted: f.restricted });
+        const res = await admin('open', { round: next.n, question: f.question.trim(), options, k: parseInt(f.k, 10), restricted: !!st.codes.restricted && f.restricted }, 'open');
         if (res.ok) G.form.open = null;
-      }), 'primary')));
+      }), 'primary'),
+      message('open')));
   }
-  const closed = st.rounds.filter((x) => x.phase === 'closed');
-  if (!active && closed.length > 1) {
-    parts.push(h('div', { class: 'cmd' }, h('p', { class: 'muted' }, 'Näytä aiempi kierros:'),
-      h('div', { class: 'row' }, closed.map((x) => h('button', { class: x.n === r?.n ? 'chip on' : 'chip', onclick: () => { G.form.stage = x.n; act(async () => {}); } }, String(x.n))))));
-  }
-  parts.push(manageBox(active));
-  return h('section', { class: 'card', id: 'chair' }, parts);
+  return h('section', { class: 'card', id: 'chair' }, h('h3', {}, 'Hallinta'), h('div', { class: 'cmds' }, parts), manageBox(active));
 }
 
-// Kokouksen hallinta: aineiston lataus, salaisuuden vaihto ja uusi kokous.
+// Kokouksen hallinta: aineiston lataus, salasanan vaihto ja uusi kokous.
 function manageBox(active) {
   const st = G.st;
-  if (!G.form.manage) return h('div', { class: 'cmd' }, h('button', { class: 'ghost', id: 'manage-open', onclick: () => { G.form.manage = true; render(); } }, 'Kokouksen hallinta'));
+  if (!G.form.manage) return h('div', { class: 'cmd' }, h('button', { class: 'ghost', id: 'manage-open', onclick: () => { G.form.manage = true; render(); } }, 'Salasana ja uusi kokous'));
   const f = (G.form.mg ||= { secret: '', name: '', rounds: '20' });
   const set = (k) => (e) => { f[k] = e.target.value; };
   return h('div', { class: 'cmd', id: 'manage' },
-    h('h3', {}, `Kokouksen hallinta (${st.election})`),
-    message('manage'),
+    h('h3', {}, `Salasana ja uusi kokous (${st.election})`),
 
     h('p', { class: 'muted' }, 'Aineisto sisältää kaiken julkisen: kierrosten sisällön, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Sillä laskennan voi toistaa myöhemmin.'),
     h('button', { class: 'ghost', id: 'export', disabled: G.busy, onclick: () => act(async () => {
@@ -784,19 +808,21 @@ function manageBox(active) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     }) }, 'Lataa kokouksen aineisto'),
+    message('export'),
 
-    h('label', { for: 'new-secret' }, 'Uusi hallintasalaisuus (vähintään 16 merkkiä, ei ä, ö, å eikä välilyöntejä)'),
+    h('label', { for: 'new-secret' }, 'Uusi hallintasalasana (vähintään 16 merkkiä, ei ä, ö, å eikä välilyöntejä)'),
     h('div', { class: 'row' },
       h('input', { id: 'new-secret', type: 'text', value: f.secret, oninput: set('secret'), autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }),
       h('button', { class: 'ghost', id: 'secret-random', onclick: () => { f.secret = randomWords(LIST, 12).filter((w) => /^[a-z]+$/.test(w)).slice(0, 6).join('-'); render(); } }, 'Arvo')),
-    h('p', { class: 'muted' }, 'Kirjoita salaisuus muistiin ennen vaihtoa. Vanha lakkaa kelpaamasta heti.'),
-    confirmButton('secret-set', 'Vaihda hallintasalaisuus', 'Vahvista: vaihda salaisuus', () => act(async () => {
-      const res = await admin('secret', { secret: f.secret }, 'manage');
+    h('p', { class: 'muted' }, 'Kirjoita salasana muistiin ennen vaihtoa. Vanha lakkaa kelpaamasta heti.'),
+    confirmButton('secret-set', 'Vaihda hallintasalasana', 'Vahvista: vaihda salasana', () => act(async () => {
+      const res = await admin('secret', { secret: f.secret }, 'secret');
       if (!res.ok) return;
       sessionStorage.setItem('votery-admin', f.secret);
       f.secret = '';
-      setMsg('manage', 'Hallintasalaisuus on vaihdettu.', 'ok');
+      setMsg('secret', 'Hallintasalasana on vaihdettu.', 'ok');
     }), 'primary'),
+    message('secret'),
 
     h('h3', {}, 'Aloita uusi kokous'),
     h('p', { class: 'note alarm' }, 'Tämä poistaa pysyvästi nykyisen kokouksen koodit, äänet, tulokset ja ääntenlaskijoiden avaimet. Lataa aineisto ensin, jos sitä tarvitaan pöytäkirjaan.'),
@@ -806,11 +832,12 @@ function manageBox(active) {
     h('input', { id: 'new-rounds', type: 'number', min: '1', max: '99', inputmode: 'numeric', value: f.rounds, oninput: set('rounds') }),
     active ? h('p', { class: 'muted' }, 'Sulje kesken oleva kierros ensin.')
       : confirmButton('new-election', 'Aloita uusi kokous', `Vahvista: poista kokous ${st.election} ja aloita uusi`, () => act(async () => {
-        const res = await admin('new-election', { name: f.name.trim(), rounds: parseInt(f.rounds, 10) }, 'manage');
+        const res = await admin('new-election', { name: f.name.trim(), rounds: parseInt(f.rounds, 10) }, 'newel');
         if (!res.ok) return;
         G.form = { chairOpen: true, manage: true };
-        setMsg('manage', `Uusi kokous ${res.election} on aloitettu. Ääntenlaskijat luovat avaimet ja koodit luodaan uudelleen.`, 'ok');
-      })));
+        setMsg('newel', `Uusi kokous ${res.election} on aloitettu. Ääntenlaskijat valitsevat roolinsa ja koodit luodaan uudelleen.`, 'ok');
+      })),
+    message('newel'));
 }
 
 // --- Ääntenlaskija ---------------------------------------------------------
@@ -1044,7 +1071,7 @@ function codesView() {
   if (!secret()) {
     return h('section', { class: 'card' }, h('h2', {}, 'Koodien luonti'),
       h('p', { class: 'note alarm' }, 'Älä avaa tätä näkymää heijastetulla tai jaetulla näytöllä: koodit näkyvät ruudulla.'),
-      h('input', { id: 'codes-secret', type: 'password', placeholder: 'Hallintasalaisuus', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
+      h('input', { id: 'codes-secret', type: 'password', placeholder: 'Hallintasalasana', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
       message('codes'),
       h('button', { class: 'primary', id: 'codes-login', onclick: () => act(async () => {
         sessionStorage.setItem('votery-admin', G.form.secret || '');
@@ -1106,7 +1133,7 @@ function codesView() {
   ];
 }
 
-const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastus: ['Tarkastus', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
+const VIEWS = { '': ['Äänestys', voterView], tarkastus: ['Tarkastus', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
 
 const root = document.getElementById('app');
 

@@ -2,7 +2,7 @@
 
 Suljettu lippuäänestys yhdistyksen hybridikokoukseen (läsnä + Zoom). Äänestäjä saa
 kertakäyttökoodin, hakee sillä sokeasti allekirjoitetun lipun, äänestää lipulla ja
-tarkistaa äänensä julkiselta taululta. Palvelin ei näe ääniä eikä pysty yhdistämään
+tarkistaa äänensä omalta laitteeltaan ja julkisesta äänilistasta. Palvelin ei näe ääniä eikä pysty yhdistämään
 ääntä koodiin.
 
 - Sivu: <https://vsalmens.github.io/votery/> (yksi itsenäinen `index.html`)
@@ -22,8 +22,7 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 
 | Osoite | Kenelle |
 |---|---|
-| `…/votery/` | Äänestäjä: koodi, lippu, äänestä, tulostaulu |
-| `…/votery/#/taulu` | Tulostaulu: tulos, lukumäärät, kaikki äänet tunnisteen mukaan |
+| `…/votery/` | Äänestäjä: koodi, lippu, äänestä, tulos ja oma ääni |
 | `…/votery/#/tarkastus` | Tarkastus: onko koodia käytetty, lukumäärät kierroksittain, sivun vertailu repon lähdekoodiin |
 | `…/votery/#/kokous` | Heijastettava yhteinen näkymä ja puheenjohtajan komennot |
 | `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja lukon avaaminen |
@@ -106,7 +105,7 @@ RSA-yksityisavaimella.
   Tämä näkyy vain lukumääristä: haettuja lippuja on enemmän kuin kirjattuja
   läsnäolijoita, tai ääniä enemmän kuin lippuja. Siksi läsnäolijamäärä kirjataan
   joka kierroksella ja yhteinen näkymä varoittaa ylityksestä.
-- **Palvelimen pudottama ääni.** Äänestäjä huomaa sen taululta, mutta ei voi
+- **Palvelimen pudottama ääni.** Äänestäjän laite ilmoittaa siitä, mutta ei voi
   todistaa sitä muille. Kierros uusitaan.
 - **RSA-avaimen tuhoamista ei voi todentaa.** Suljetulle kierrokselle ei kuitenkaan
   hyväksytä ääniä, joten vuotaneesta avaimesta ei ole hyötyä rehelliselle palvelimelle.
@@ -125,7 +124,7 @@ RSA-yksityisavaimella.
 - **Koodien jakaja voi tietää, kuka sai minkä koodin.** Kulhosta nostettaessa ei,
   mutta Zoom-yksityisviestissä kyllä. Koodista ei silti pääse ääneen; jakaja näkisi
   vain käytettyjen listalta, haettiinko koodilla lippu.
-- **Hallintasalaisuuden haltija** voi avata ja sulkea kierroksia väärään aikaan,
+- **Hallintasalasanan haltija** voi avata ja sulkea kierroksia väärään aikaan,
   mutta ei näe ääniä eikä voi muuttaa lukittua sisältöä.
 - **Palvelunesto.** Julkista rajapintaa voi kuormittaa kuka tahansa.
 - **Pakottaminen ja äänten osto.** Sivulla ei ole toimintoa lipun omistuksen
@@ -166,9 +165,9 @@ komentoriviltä: `npx wrangler deployments list`.
    Pages → votery → Settings → Build → Connect, deploy command `npx wrangler deploy`).
    Aseta ylläpitäjän varasalaisuus, vähintään 16 merkkiä:
    `npx wrangler secret put ADMIN_SECRET`
-2. **Kaikki muu tehdään sivulta**, näkymässä `#/kokous` kohdassa Puheenjohtaja →
-   Kokouksen hallinta:
-   - **Vaihda hallintasalaisuus.** Sivulta asetettu salaisuus korvaa edellisen sivulta
+2. **Kaikki muu tehdään sivulta**, näkymässä `#/kokous` kohdassa Hallinta →
+   Salasana ja uusi kokous:
+   - **Vaihda hallintasalasana.** Sivulta asetettu salaisuus korvaa edellisen sivulta
      asetetun. Workerin `ADMIN_SECRET` kelpaa aina, joten se on ylläpitäjän varakeino,
      jos puheenjohtajan salaisuus unohtuu.
    - **Aloita uusi kokous.** Poistaa pysyvästi edellisen kokouksen koodit, äänet,
