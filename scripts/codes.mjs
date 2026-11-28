@@ -19,7 +19,7 @@ import { codeAuth, codeCheck, randomCode, wordsOfNum } from '../src/shared/util.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, fallback) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback);
 const config = JSON.parse(readFileSync(`${root}config.json`, 'utf8'));
-// Kokeilutilan koodit: --space <nimi>
+// Huoneen koodit: --space <nimi>
 const space = arg('--space', '');
 const api = arg('--api', config.api).replace(/\/$/, '') + (space ? `/s/${space}` : '');
 const counts = [parseInt(arg('--regular', '0'), 10), parseInt(arg('--restricted', '0'), 10)];

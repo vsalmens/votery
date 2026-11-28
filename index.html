@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xsvvsqm4nVqb87Yr6oKDA106gj8OiQxc/vjYQU7Pd0o=' 'wasm-unsafe-eval'; style-src 'sha256-P0405flfmgfVYP0s79gsf2/zWAB8m598zI2izF3Jvf4='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GU5+vVMmPXxWkF3ctxQwod7EwDnvzWi9X3z2V0JZWZE=' 'wasm-unsafe-eval'; style-src 'sha256-zFERl3Vz6eMCc0scd5OXb+FDY6URZ1gL7EPNmXQnhbo='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -107,7 +107,8 @@ td { padding: 0.45rem 0.4rem; border-bottom: 2px solid var(--line); vertical-ali
 .result td.bar { background: none; }
 .result td.bar div { height: 1.2rem; background: var(--yellow); min-width: 3px; outline: 2px solid var(--navy); }
 .tag { display: inline-block; font-family: var(--mono); font-size: 0.72rem; font-weight: 700; border: 2px solid currentColor; padding: 0 0.4rem; margin-left: 0.5rem; text-transform: uppercase; color: var(--pink); }
-.tag.space { color: var(--navy); background: var(--pink); border-color: var(--pink); margin-left: 0; }
+.tag.space { color: var(--navy); background: var(--mint); border-color: var(--mint); margin-left: 0; }
+#spaces .row { margin: 0; justify-content: flex-end; flex-wrap: nowrap; }
 #spaces td:last-child { text-align: right; width: 1%; white-space: nowrap; }
 #spaces a { overflow-wrap: anywhere; }
 tr.own td { background: var(--yellow); color: var(--navy); font-weight: 700; }
@@ -6456,12 +6457,12 @@ ${words.join("-")}`));
     teller_registered: "Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.",
     teller_confirmed: "Tämän ääntenlaskijan avaimet on jo vahvistettu.",
     wrong_key: "Avain ei vastaa palvelimelle rekisteröityä avainta.",
-    no_space: "Tätä kokeilutilaa ei ole. Tarkista osoite.",
-    space_exists: "Tämänniminen tila on jo olemassa.",
-    main_only: "Kokeilutiloja hallitaan varsinaisen kokouksen Hallinnasta.",
-    too_many: "Kokeilutiloja on jo enimmäismäärä. Poista jokin ensin.",
+    no_space: "Tätä huonetta ei ole. Tarkista osoite.",
+    space_exists: "Tämänniminen huone on jo olemassa.",
+    main_only: "Huoneita hallitaan päähuoneen Hallinnasta.",
+    too_many: "Huoneita on jo enimmäismäärä. Poista jokin ensin.",
     weak_secret: "Hallintasalasanassa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.",
-    bad_name: "Nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja: kokouksen nimessä 3–40 merkkiä, tilan nimessä 2–31 eikä kirjaimia ä, ö tai å.",
+    bad_name: "Nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja: kokouksen nimessä 3–40 merkkiä, huoneen nimessä 2–31 eikä kirjaimia ä, ö tai å.",
     same_name: "Uuden kokouksen nimen pitää erota nykyisestä.",
     bad_request: "Virheellinen pyyntö.",
     internal: "Palvelimen virhe."
@@ -6573,6 +6574,24 @@ ${words.join("-")}`));
     const w2 = fieldWords(id);
     return w2.length === count && w2.every((x2) => LISTSET.has(x2)) ? w2 : null;
   };
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const ta2 = h2("textarea", { readonly: true }, text);
+      document.body.append(ta2);
+      ta2.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      ta2.remove();
+      return ok;
+    }
+  }
   function confirmButton(id, label, confirmLabel, fn, cls = "danger") {
     if (G2.form.confirm === id) {
       return h2(
@@ -7374,7 +7393,7 @@ npm ci && npm run verify`),
     if (!G2.form.manage) return h2("div", { class: "cmd" }, h2("button", { class: "ghost", id: "manage-open", onclick: () => {
       G2.form.manage = true;
       render();
-    } }, "Salasana ja uusi kokous"));
+    } }, "Tulokset ja asetukset"));
     const f2 = G2.form.mg ||= { secret: "", name: "", rounds: "20" };
     const set = (k2) => (e) => {
       f2[k2] = e.target.value;
@@ -7382,19 +7401,31 @@ npm ci && npm run verify`),
     return h2(
       "div",
       { class: "cmd", id: "manage" },
-      h2("h3", {}, `Salasana ja uusi kokous (${st2.election})`),
-      h2("p", { class: "muted" }, "Aineisto sisältää kaiken julkisen: kierrosten sisällön, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Sillä laskennan voi toistaa myöhemmin."),
-      h2("button", { class: "ghost", id: "export", disabled: G2.busy, onclick: () => act(async () => {
-        const boards = {};
-        for (const r2 of st2.rounds.filter((x2) => x2.phase !== "new")) boards[r2.n] = await api(`/board?round=${r2.n}`);
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ votery: 1, state: await api("/state"), boards }, null, 1)], { type: "application/json" }));
-        const a2 = h2("a", { href: url, download: `votery-${st2.election}.json` });
-        document.body.append(a2);
-        a2.click();
-        a2.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1e4);
-      }) }, "Lataa kokouksen aineisto"),
+      h2("h3", {}, `Tulokset ja asetukset (${st2.election})`),
+      h2("h3", {}, "Tulokset ja tarkastusaineisto"),
+      h2(
+        "div",
+        { class: "row" },
+        h2("button", { class: "ghost", id: "copy-results", disabled: G2.busy, onclick: () => act(async () => {
+          const text = await resultsText();
+          const ok = await copyText(text);
+          G2.form.resultsText = ok ? null : text;
+          setMsg("export", ok ? "Tulokset kopioitu leikepöydälle tekstinä." : "Selain esti kopioinnin. Valitse ja kopioi tulokset alla olevasta kentästä.", ok ? "ok" : "error");
+        }) }, "Kopioi tulokset tekstinä"),
+        h2("button", { class: "ghost", id: "export", disabled: G2.busy, onclick: () => act(async () => {
+          const boards = {};
+          for (const r2 of st2.rounds.filter((x2) => x2.phase !== "new")) boards[r2.n] = await api(`/board?round=${r2.n}`);
+          const url = URL.createObjectURL(new Blob([JSON.stringify({ votery: 1, state: await api("/state"), boards }, null, 1)], { type: "application/json" }));
+          const a2 = h2("a", { href: url, download: `votery-${SPACE ? `${SPACE}-` : ""}${st2.election}.json` });
+          document.body.append(a2);
+          a2.click();
+          a2.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1e4);
+        }) }, "Lataa tarkastusaineisto (JSON)")
+      ),
       message("export"),
+      G2.form.resultsText ? h2("textarea", { id: "results-text", readonly: true, rows: "10", onfocus: (e) => e.target.select() }, G2.form.resultsText) : null,
+      h2("p", { class: "muted" }, "Tulokset tekstinä on pöytäkirjaan sopiva yhteenveto ilman tunnisteita. Tarkastusaineisto on raakadata, jolla laskennan voi toistaa jälkikäteen: kierrosten sisältö, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Kummassakaan ei ole tietoa siitä, kuka äänesti mitä."),
       h2("label", { for: "new-secret" }, "Uusi hallintasalasana (vähintään 16 merkkiä, ei ä, ö, å eikä välilyöntejä)"),
       h2(
         "div",
@@ -7432,26 +7463,64 @@ npm ci && npm run verify`),
       SPACE ? null : spacesBox()
     );
   }
+  async function resultsText() {
+    const st2 = G2.st;
+    const out = [`${st2.election}: äänestystulokset`];
+    for (const r2 of st2.rounds.filter((x2) => x2.phase === "closed")) {
+      const c2 = G2.content[r2.n];
+      const head = `Kierros ${r2.n}: ${c2 && !c2.error ? c2.question : "(sisältöä ei voitu varmentaa)"}`;
+      if (!counted(r2)) {
+        out.push("", head, "Ei laskettu.");
+        continue;
+      }
+      const b2 = await api(`/board?round=${r2.n}`);
+      const t2 = b2.error ? { error: b2.error } : await tally(r2, b2.votes);
+      if (t2.error) {
+        out.push("", head, `Laskenta epäonnistui: ${t2.error}`);
+        continue;
+      }
+      const k2 = t2.content.k;
+      const marks = t2.results.reduce((a2, x2) => a2 + x2.count, 0);
+      out.push(
+        "",
+        head,
+        k2 === 1 ? "Valittiin yksi." : `Valittiin enintään ${k2}.`,
+        ...t2.results.map((x2) => `  ${x2.label}: ${x2.count}${x2.tie && x2.count > 0 ? " (tasan)" : ""}`),
+        [k2 > 1 ? `Annettuja ääniä yhteensä ${marks}` : null, `${k2 > 1 ? "Äänestäneitä" : "Annettuja ääniä"} ${t2.cast}`, `tyhjiä ${t2.blank}`, `hylättyjä ${t2.rejected}`].filter(Boolean).join(", ") + ".",
+        [r2.present != null ? `Äänioikeutettuja läsnä ${r2.present}` : null, `lippuja haettu ${r2.tickets}`, `ääniä vastaanotettu ${r2.votes}`].filter(Boolean).join(", ").replace(/^./, (x2) => x2.toUpperCase()) + "."
+      );
+    }
+    if (out.length === 1) out.push("", "Yhtään kierrosta ei ole suljettu.");
+    return out.join("\n");
+  }
   function spacesBox() {
     const f2 = G2.form.space ||= { name: "" };
     const link = (name) => `${PAGE || location.origin + location.pathname}?${name}`;
     const made = G2.form.spaceMade;
     return [
-      h2("h3", {}, "Kokeilutilat"),
-      h2("p", { class: "muted" }, "Kokeilutila on erillinen kokous omalla osoitteellaan ja omalla hallintasalasanallaan. Se ei näe tätä kokousta eikä vaikuta siihen."),
+      h2("h3", {}, "Huoneet"),
+      h2("p", { class: "muted" }, "Huone on erillinen kokous omalla osoitteellaan ja omalla hallintasalasanallaan. Se ei näe tätä kokousta eikä vaikuta siihen. Huoneen hallinta vaihtaa salasanansa ja kokouksensa nimen itse omasta Hallinnastaan."),
       G2.st.spaces.length ? h2("table", { id: "spaces" }, G2.st.spaces.map((name) => h2(
         "tr",
         { "data-space": name },
         h2("td", {}, h2("a", { href: link(name) }, link(name))),
-        h2("td", {}, confirmButton(`space-del-${name}`, "Poista", `Vahvista: poista tila ${name}`, () => act(async () => {
-          const res = await admin("space-delete", { name }, "space");
-          if (res.ok) {
-            G2.form.spaceMade = null;
-            setMsg("space", `Tila ${name} on poistettu.`, "ok");
-          }
-        })))
+        h2("td", {}, h2(
+          "div",
+          { class: "row" },
+          confirmButton(`space-pw-${name}`, "Uusi salasana", `Vahvista: vaihda huoneen ${name} salasana`, () => act(async () => {
+            const res = await admin("space-secret", { name }, "space");
+            if (res.ok) G2.form.spaceMade = { name: res.space, secret: res.secret, reset: true };
+          })),
+          confirmButton(`space-del-${name}`, "Poista", `Vahvista: poista huone ${name}`, () => act(async () => {
+            const res = await admin("space-delete", { name }, "space");
+            if (res.ok) {
+              G2.form.spaceMade = null;
+              setMsg("space", `Huone ${name} on poistettu.`, "ok");
+            }
+          }))
+        ))
       ))) : null,
-      h2("label", { for: "space-name" }, "Uuden tilan nimi (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti"),
+      h2("label", { for: "space-name" }, "Uuden huoneen nimi osoitteeseen (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti"),
       h2(
         "div",
         { class: "row" },
@@ -7463,16 +7532,16 @@ npm ci && npm run verify`),
           if (!res.ok) return;
           G2.form.spaceMade = { name: res.space, secret: res.secret };
           f2.name = "";
-        }) }, "Luo tila")
+        }) }, "Luo huone")
       ),
       message("space"),
       made ? h2(
         "div",
         { class: "note ok", id: "space-made" },
-        h2("h3", {}, `Tila ${made.name} on luotu`),
+        h2("h3", {}, made.reset ? `Huoneen ${made.name} salasana on vaihdettu` : `Huone ${made.name} on luotu`),
         h2("p", {}, "Osoite: ", h2("span", { class: "words", id: "space-link" }, link(made.name))),
         h2("p", {}, "Hallintasalasana: ", h2("span", { class: "words", id: "space-secret" }, made.secret)),
-        h2("p", { class: "muted" }, "Anna nämä tilan käyttäjälle. Salasana näytetään vain nyt; käyttäjä voi vaihtaa sen omakseen tilan Hallinnasta.")
+        h2("p", { class: "muted" }, "Anna nämä huoneen käyttäjälle. Salasana näytetään vain nyt; käyttäjä voi vaihtaa sen omakseen huoneen Hallinnasta.")
       ) : null
     ];
   }
@@ -7819,21 +7888,7 @@ npm ci && npm run verify`),
           h2("button", { class: "ghost", id: "copy-codes", onclick: async () => {
             const text = [[0, "TAVALLISET"], [1, "RAJOITETUT"]].filter(([k2]) => made.some((c2) => c2.kind === k2)).map(([k2, t2]) => `${t2}
 ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\n\n");
-            let ok = false;
-            try {
-              await navigator.clipboard.writeText(text);
-              ok = true;
-            } catch {
-              const ta2 = h2("textarea", { readonly: true }, text);
-              document.body.append(ta2);
-              ta2.select();
-              try {
-                ok = document.execCommand("copy");
-              } catch {
-                ok = false;
-              }
-              ta2.remove();
-            }
+            const ok = await copyText(text);
             G2.form.copyText = ok ? null : text;
             setMsg("copy", ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.` : "Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.", ok ? "ok" : "error");
             render();
@@ -7858,14 +7913,14 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
     const focus = a2 && a2.id ? { id: a2.id, start: a2.selectionStart, end: a2.selectionEnd } : null;
     const v2 = VIEWS[route()] ? route() : "";
     document.body.dataset.view = v2 || "aanestys";
-    const body = G2.noSpace ? h2("section", { class: "card", id: "no-space" }, h2("h2", {}, "Tilaa ei ole"), h2("p", {}, `Kokeilutilaa ”${SPACE}” ei ole perustettu tai se on poistettu. Tarkista osoite.`), h2("a", { class: "button ghost", href: location.pathname }, "Varsinaiseen kokoukseen")) : !G2.st ? h2("section", { class: "card" }, h2("p", {}, G2.offline ? "Palvelimeen ei saada yhteyttä." : "Ladataan…")) : VIEWS[v2][1]();
+    const body = G2.noSpace ? h2("section", { class: "card", id: "no-space" }, h2("h2", {}, "Huonetta ei ole"), h2("p", {}, `Huonetta ”${SPACE}” ei ole perustettu tai se on poistettu. Tarkista osoite.`), h2("a", { class: "button ghost", href: location.pathname }, "Päähuoneeseen")) : !G2.st ? h2("section", { class: "card" }, h2("p", {}, G2.offline ? "Palvelimeen ei saada yhteyttä." : "Ladataan…")) : VIEWS[v2][1]();
     root.replaceChildren(...[
       h2(
         "header",
         {},
         h2("h1", {}, h2("a", { href: `https://github.com/${REPO}#readme`, target: "_blank", rel: "noopener", title: "Lähdekoodi ja mallin kuvaus GitHubissa" }, "Votery")),
         h2("span", { class: "muted" }, h2("a", { href: `#/${v2}` }, VIEWS[v2][0]), G2.st ? [" · ", h2("a", { href: "#/kokous", id: "head-election" }, G2.st.election)] : null),
-        SPACE ? h2("span", { class: "tag space", id: "space-tag" }, `Kokeilutila ${SPACE}`) : null
+        SPACE ? h2("span", { class: "tag space", id: "space-tag" }, `Huone ${SPACE}`) : null
       ),
       G2.offline && G2.st ? h2("p", { class: "note error" }, "Yhteys palvelimeen katkesi. Yritetään uudelleen…") : null,
       h2("main", {}, body),

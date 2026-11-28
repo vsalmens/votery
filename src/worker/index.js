@@ -23,7 +23,7 @@ const CORS = {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    // Tila valitaan polun alusta: /s/<tila>/... on kokeilutila, muu on varsinainen kokous.
+    // Tila valitaan polun alusta: /s/<tila>/... on huone, muu on päähuone.
     // Jokainen tila on oma Durable Objectinsa: oma tietokanta, salasana ja kokous.
     const url = new URL(request.url);
     const m = url.pathname.match(/^\/s\/([^/]+)(\/.*)$/);
@@ -83,7 +83,7 @@ export class Election extends DurableObject {
     this.keys = new Map(); // tuodut RSA-avaimet muistissa
     // Workersissa on natiivi RSA-RAW; Nodessa (ei käytössä tuotannossa) ei.
     this.suite = RSABSSA.SHA384.PSS.Randomized({ supportsRSARAW: env.RSA_RAW !== 'off' });
-    // Kokeilutilan tietokanta luodaan vasta, kun tila perustetaan: pelkkä osoitteen
+    // Huoneen tietokanta luodaan vasta, kun huone perustetaan: pelkkä osoitteen
     // arvaaminen ei luo mitään. Varsinainen kokous alustetaan ensimmäisellä pyynnöllä.
     this.ready = this.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).toArray().length > 0;
   }
@@ -167,6 +167,7 @@ export class Election extends DurableObject {
         case '/admin/count': return json(this.count(body));
         case '/admin/space': return json(await this.spaceCreate(body, space));
         case '/admin/space-delete': return json(await this.spaceDelete(body, space));
+        case '/admin/space-secret': return json(await this.spaceSecret(body, space));
         default: fail(404, 'not_found');
       }
     } catch (e) {
@@ -186,9 +187,9 @@ export class Election extends DurableObject {
     if (given !== stored && given !== envHash) fail(401, 'unauthorized');
   }
 
-  // --- Kokeilutilat --------------------------------------------------------
-  // Varsinaisen kokouksen hallinta voi perustaa erillisiä tiloja kokeiluun. Tila saa
-  // oman alkusalasanan, jonka sen käyttäjä vaihtaa omakseen.
+  // --- Huoneet -------------------------------------------------------------
+  // Päähuoneen hallinta voi perustaa erillisiä huoneita: omia kokouksia omalla
+  // osoitteella. Huone saa alkusalasanan, jonka sen käyttäjä vaihtaa omakseen.
 
   spaces() { return JSON.parse(this.meta('spaces') || '[]'); }
 
@@ -203,11 +204,25 @@ export class Election extends DurableObject {
     if (space) fail(403, 'main_only');
     if (typeof name !== 'string' || !SPACE_NAME.test(name)) fail(400, 'bad_name');
     if (this.spaces().length >= 50) fail(409, 'too_many');
-    const raw = crypto.getRandomValues(new Uint8Array(20));
-    const secret = Array.from(raw, (x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('').replace(/(.{5})(?=.)/g, '$1-');
+    const secret = this.newSecret();
     const res = await this.spaceCall(name, '/internal/create', { name, hash: b64(await sha256(enc.encode(secret))) });
     if (res.error) fail(409, res.error);
     this.setMeta('spaces', JSON.stringify([...this.spaces().filter((x) => x !== name), name].sort()));
+    return { ok: true, space: name, secret };
+  }
+
+  newSecret() {
+    const raw = crypto.getRandomValues(new Uint8Array(20));
+    return Array.from(raw, (x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('').replace(/(.{5})(?=.)/g, '$1-');
+  }
+
+  // Päähuoneen hallinta voi antaa huoneelle uuden salasanan, jos vanha on hukassa.
+  async spaceSecret({ name }, space) {
+    if (space) fail(403, 'main_only');
+    if (!this.spaces().includes(name)) fail(404, 'no_space');
+    const secret = this.newSecret();
+    const res = await this.spaceCall(name, '/internal/secret', { hash: b64(await sha256(enc.encode(secret))) });
+    if (res.error) fail(409, res.error);
     return { ok: true, space: name, secret };
   }
 
@@ -224,6 +239,11 @@ export class Election extends DurableObject {
     if (path === '/internal/create') {
       if (this.ready) return { error: 'space_exists' };
       this.init(body.name);
+      this.setMeta('admin_hash', body.hash);
+      return { ok: true };
+    }
+    if (path === '/internal/secret') {
+      if (!this.ready) return { error: 'no_space' };
       this.setMeta('admin_hash', body.hash);
       return { ok: true };
     }

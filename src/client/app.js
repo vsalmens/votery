@@ -12,8 +12,8 @@ const API = __API__;
 const SOURCE = __SOURCE__; // repon index.html, johon Tarkastus-näkymä vertaa
 const PAGE = __PAGE__;
 const REPO = __REPO__;
-// Kokeilutila valitaan osoitteen kysymysmerkkiosalla (…/votery/?kosti). Ilman sitä ollaan
-// varsinaisessa kokouksessa. Tilalla on oma palvelinkanta ja selaimessa omat tallenteet.
+// Huone valitaan osoitteen kysymysmerkkiosalla (…/votery/?kosti). Ilman sitä ollaan
+// päähuoneessa. Huoneella on oma palvelinkanta ja selaimessa omat tallenteet.
 const SPACE = (/^\?([a-z0-9][a-z0-9-]{1,30})$/.exec(location.search.split('&')[0]) || [])[1] || '';
 const SCOPE = SPACE ? `${SPACE}/` : '';
 const ADMIN_KEY = `votery-admin${SPACE ? `:${SPACE}` : ''}`;
@@ -93,12 +93,12 @@ const ERRORS = {
   teller_registered: 'Tälle ääntenlaskijalle on jo luotu avaimet toisella laitteella.',
   teller_confirmed: 'Tämän ääntenlaskijan avaimet on jo vahvistettu.',
   wrong_key: 'Avain ei vastaa palvelimelle rekisteröityä avainta.',
-  no_space: 'Tätä kokeilutilaa ei ole. Tarkista osoite.',
-  space_exists: 'Tämänniminen tila on jo olemassa.',
-  main_only: 'Kokeilutiloja hallitaan varsinaisen kokouksen Hallinnasta.',
-  too_many: 'Kokeilutiloja on jo enimmäismäärä. Poista jokin ensin.',
+  no_space: 'Tätä huonetta ei ole. Tarkista osoite.',
+  space_exists: 'Tämänniminen huone on jo olemassa.',
+  main_only: 'Huoneita hallitaan päähuoneen Hallinnasta.',
+  too_many: 'Huoneita on jo enimmäismäärä. Poista jokin ensin.',
   weak_secret: 'Hallintasalasanassa pitää olla vähintään 16 merkkiä, ei välilyöntejä eikä kirjaimia ä, ö tai å.',
-  bad_name: 'Nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja: kokouksen nimessä 3–40 merkkiä, tilan nimessä 2–31 eikä kirjaimia ä, ö tai å.',
+  bad_name: 'Nimessä saa olla pieniä kirjaimia, numeroita ja väliviivoja: kokouksen nimessä 3–40 merkkiä, huoneen nimessä 2–31 eikä kirjaimia ä, ö tai å.',
   same_name: 'Uuden kokouksen nimen pitää erota nykyisestä.',
   bad_request: 'Virheellinen pyyntö.',
   internal: 'Palvelimen virhe.',
@@ -215,6 +215,19 @@ const validWords = (id, count) => {
   const w = fieldWords(id);
   return w.length === count && w.every((x) => LISTSET.has(x)) ? w : null;
 };
+
+// Leikepöytä-API ei toimi kaikissa selaimissa: varalla vanha kopiointitapa.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    const ta = h('textarea', { readonly: true }, text);
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
 
 function confirmButton(id, label, confirmLabel, fn, cls = 'danger') {
   if (G.form.confirm === id) {
@@ -844,24 +857,33 @@ function chairPanel(r) {
 // Kokouksen hallinta: aineiston lataus, salasanan vaihto ja uusi kokous.
 function manageBox(active) {
   const st = G.st;
-  if (!G.form.manage) return h('div', { class: 'cmd' }, h('button', { class: 'ghost', id: 'manage-open', onclick: () => { G.form.manage = true; render(); } }, 'Salasana ja uusi kokous'));
+  if (!G.form.manage) return h('div', { class: 'cmd' }, h('button', { class: 'ghost', id: 'manage-open', onclick: () => { G.form.manage = true; render(); } }, 'Tulokset ja asetukset'));
   const f = (G.form.mg ||= { secret: '', name: '', rounds: '20' });
   const set = (k) => (e) => { f[k] = e.target.value; };
   return h('div', { class: 'cmd', id: 'manage' },
-    h('h3', {}, `Salasana ja uusi kokous (${st.election})`),
+    h('h3', {}, `Tulokset ja asetukset (${st.election})`),
 
-    h('p', { class: 'muted' }, 'Aineisto sisältää kaiken julkisen: kierrosten sisällön, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Sillä laskennan voi toistaa myöhemmin.'),
-    h('button', { class: 'ghost', id: 'export', disabled: G.busy, onclick: () => act(async () => {
-      const boards = {};
-      for (const r of st.rounds.filter((x) => x.phase !== 'new')) boards[r.n] = await api(`/board?round=${r.n}`);
-      const url = URL.createObjectURL(new Blob([JSON.stringify({ votery: 1, state: await api('/state'), boards }, null, 1)], { type: 'application/json' }));
-      const a = h('a', { href: url, download: `votery-${st.election}.json` });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    }) }, 'Lataa kokouksen aineisto'),
+    h('h3', {}, 'Tulokset ja tarkastusaineisto'),
+    h('div', { class: 'row' },
+      h('button', { class: 'ghost', id: 'copy-results', disabled: G.busy, onclick: () => act(async () => {
+        const text = await resultsText();
+        const ok = await copyText(text);
+        G.form.resultsText = ok ? null : text;
+        setMsg('export', ok ? 'Tulokset kopioitu leikepöydälle tekstinä.' : 'Selain esti kopioinnin. Valitse ja kopioi tulokset alla olevasta kentästä.', ok ? 'ok' : 'error');
+      }) }, 'Kopioi tulokset tekstinä'),
+      h('button', { class: 'ghost', id: 'export', disabled: G.busy, onclick: () => act(async () => {
+        const boards = {};
+        for (const r of st.rounds.filter((x) => x.phase !== 'new')) boards[r.n] = await api(`/board?round=${r.n}`);
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ votery: 1, state: await api('/state'), boards }, null, 1)], { type: 'application/json' }));
+        const a = h('a', { href: url, download: `votery-${SPACE ? `${SPACE}-` : ''}${st.election}.json` });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }) }, 'Lataa tarkastusaineisto (JSON)')),
     message('export'),
+    G.form.resultsText ? h('textarea', { id: 'results-text', readonly: true, rows: '10', onfocus: (e) => e.target.select() }, G.form.resultsText) : null,
+    h('p', { class: 'muted' }, 'Tulokset tekstinä on pöytäkirjaan sopiva yhteenveto ilman tunnisteita. Tarkastusaineisto on raakadata, jolla laskennan voi toistaa jälkikäteen: kierrosten sisältö, salatut äänet, avatut lukot ja käytettyjen koodien tarkisteet. Kummassakaan ei ole tietoa siitä, kuka äänesti mitä.'),
 
     h('label', { for: 'new-secret' }, 'Uusi hallintasalasana (vähintään 16 merkkiä, ei ä, ö, å eikä välilyöntejä)'),
     h('div', { class: 'row' },
@@ -894,21 +916,48 @@ function manageBox(active) {
     SPACE ? null : spacesBox());
 }
 
-// Kokeilutilat: erilliset kokoukset omalla osoitteella ja omalla hallintasalasanalla.
+// Ihmisluettava yhteenveto lasketuista kierroksista pöytäkirjaa varten. Ei tunnisteita.
+async function resultsText() {
+  const st = G.st;
+  const out = [`${st.election}: äänestystulokset`];
+  for (const r of st.rounds.filter((x) => x.phase === 'closed')) {
+    const c = G.content[r.n];
+    const head = `Kierros ${r.n}: ${c && !c.error ? c.question : '(sisältöä ei voitu varmentaa)'}`;
+    if (!counted(r)) { out.push('', head, 'Ei laskettu.'); continue; }
+    const b = await api(`/board?round=${r.n}`);
+    const t = b.error ? { error: b.error } : await P.tally(r, b.votes);
+    if (t.error) { out.push('', head, `Laskenta epäonnistui: ${t.error}`); continue; }
+    const k = t.content.k;
+    const marks = t.results.reduce((a, x) => a + x.count, 0);
+    out.push('', head, k === 1 ? 'Valittiin yksi.' : `Valittiin enintään ${k}.`,
+      ...t.results.map((x) => `  ${x.label}: ${x.count}${x.tie && x.count > 0 ? ' (tasan)' : ''}`),
+      [k > 1 ? `Annettuja ääniä yhteensä ${marks}` : null, `${k > 1 ? 'Äänestäneitä' : 'Annettuja ääniä'} ${t.cast}`, `tyhjiä ${t.blank}`, `hylättyjä ${t.rejected}`].filter(Boolean).join(', ') + '.',
+      [r.present != null ? `Äänioikeutettuja läsnä ${r.present}` : null, `lippuja haettu ${r.tickets}`, `ääniä vastaanotettu ${r.votes}`].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) + '.');
+  }
+  if (out.length === 1) out.push('', 'Yhtään kierrosta ei ole suljettu.');
+  return out.join('\n');
+}
+
+// Huoneet: erilliset kokoukset omalla osoitteella ja omalla hallintasalasanalla.
 function spacesBox() {
   const f = (G.form.space ||= { name: '' });
   const link = (name) => `${PAGE || location.origin + location.pathname}?${name}`;
   const made = G.form.spaceMade;
   return [
-    h('h3', {}, 'Kokeilutilat'),
-    h('p', { class: 'muted' }, 'Kokeilutila on erillinen kokous omalla osoitteellaan ja omalla hallintasalasanallaan. Se ei näe tätä kokousta eikä vaikuta siihen.'),
+    h('h3', {}, 'Huoneet'),
+    h('p', { class: 'muted' }, 'Huone on erillinen kokous omalla osoitteellaan ja omalla hallintasalasanallaan. Se ei näe tätä kokousta eikä vaikuta siihen. Huoneen hallinta vaihtaa salasanansa ja kokouksensa nimen itse omasta Hallinnastaan.'),
     G.st.spaces.length ? h('table', { id: 'spaces' }, G.st.spaces.map((name) => h('tr', { 'data-space': name },
       h('td', {}, h('a', { href: link(name) }, link(name))),
-      h('td', {}, confirmButton(`space-del-${name}`, 'Poista', `Vahvista: poista tila ${name}`, () => act(async () => {
-        const res = await admin('space-delete', { name }, 'space');
-        if (res.ok) { G.form.spaceMade = null; setMsg('space', `Tila ${name} on poistettu.`, 'ok'); }
-      })))))) : null,
-    h('label', { for: 'space-name' }, 'Uuden tilan nimi (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti'),
+      h('td', {}, h('div', { class: 'row' },
+        confirmButton(`space-pw-${name}`, 'Uusi salasana', `Vahvista: vaihda huoneen ${name} salasana`, () => act(async () => {
+          const res = await admin('space-secret', { name }, 'space');
+          if (res.ok) G.form.spaceMade = { name: res.space, secret: res.secret, reset: true };
+        })),
+        confirmButton(`space-del-${name}`, 'Poista', `Vahvista: poista huone ${name}`, () => act(async () => {
+          const res = await admin('space-delete', { name }, 'space');
+          if (res.ok) { G.form.spaceMade = null; setMsg('space', `Huone ${name} on poistettu.`, 'ok'); }
+        }))))))) : null,
+    h('label', { for: 'space-name' }, 'Uuden huoneen nimi osoitteeseen (pienet kirjaimet a–z, numerot ja väliviiva), esimerkiksi kosti'),
     h('div', { class: 'row' },
       h('input', { id: 'space-name', type: 'text', value: f.name, oninput: (e) => { f.name = e.target.value = e.target.value.toLowerCase(); }, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '31' }),
       h('button', { class: 'ghost', id: 'space-create', disabled: G.busy, onclick: () => act(async () => {
@@ -916,13 +965,13 @@ function spacesBox() {
         if (!res.ok) return;
         G.form.spaceMade = { name: res.space, secret: res.secret };
         f.name = '';
-      }) }, 'Luo tila')),
+      }) }, 'Luo huone')),
     message('space'),
     made ? h('div', { class: 'note ok', id: 'space-made' },
-      h('h3', {}, `Tila ${made.name} on luotu`),
+      h('h3', {}, made.reset ? `Huoneen ${made.name} salasana on vaihdettu` : `Huone ${made.name} on luotu`),
       h('p', {}, 'Osoite: ', h('span', { class: 'words', id: 'space-link' }, link(made.name))),
       h('p', {}, 'Hallintasalasana: ', h('span', { class: 'words', id: 'space-secret' }, made.secret)),
-      h('p', { class: 'muted' }, 'Anna nämä tilan käyttäjälle. Salasana näytetään vain nyt; käyttäjä voi vaihtaa sen omakseen tilan Hallinnasta.')) : null,
+      h('p', { class: 'muted' }, 'Anna nämä huoneen käyttäjälle. Salasana näytetään vain nyt; käyttäjä voi vaihtaa sen omakseen huoneen Hallinnasta.')) : null,
   ];
 }
 
@@ -1214,14 +1263,7 @@ function codesView() {
             .map(([k, t]) => `${t}\n${made.filter((c) => c.kind === k).map((c) => c.code).join('\n')}`).join('\n\n');
           // Leikepöytä-API ei toimi kaikissa selaimissa: varalla vanha kopiointitapa, ja
           // jos sekään ei onnistu, koodit näytetään tekstinä käsin kopioitavaksi.
-          let ok = false;
-          try { await navigator.clipboard.writeText(text); ok = true; } catch {
-            const ta = h('textarea', { readonly: true }, text);
-            document.body.append(ta);
-            ta.select();
-            try { ok = document.execCommand('copy'); } catch { ok = false; }
-            ta.remove();
-          }
+          const ok = await copyText(text);
           G.form.copyText = ok ? null : text;
           setMsg('copy', ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.` : 'Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.', ok ? 'ok' : 'error');
           render();
@@ -1248,11 +1290,11 @@ function render(fromPoll) {
   const focus = a && a.id ? { id: a.id, start: a.selectionStart, end: a.selectionEnd } : null;
   const v = VIEWS[route()] ? route() : '';
   document.body.dataset.view = v || 'aanestys';
-  const body = G.noSpace ? h('section', { class: 'card', id: 'no-space' }, h('h2', {}, 'Tilaa ei ole'), h('p', {}, `Kokeilutilaa ”${SPACE}” ei ole perustettu tai se on poistettu. Tarkista osoite.`), h('a', { class: 'button ghost', href: location.pathname }, 'Varsinaiseen kokoukseen'))
+  const body = G.noSpace ? h('section', { class: 'card', id: 'no-space' }, h('h2', {}, 'Huonetta ei ole'), h('p', {}, `Huonetta ”${SPACE}” ei ole perustettu tai se on poistettu. Tarkista osoite.`), h('a', { class: 'button ghost', href: location.pathname }, 'Päähuoneeseen'))
     : !G.st ? h('section', { class: 'card' }, h('p', {}, G.offline ? 'Palvelimeen ei saada yhteyttä.' : 'Ladataan…')) : VIEWS[v][1]();
   root.replaceChildren(...[
     h('header', {}, h('h1', {}, h('a', { href: `https://github.com/${REPO}#readme`, target: '_blank', rel: 'noopener', title: 'Lähdekoodi ja mallin kuvaus GitHubissa' }, 'Votery')),
-      h('span', { class: 'muted' }, h('a', { href: `#/${v}` }, VIEWS[v][0]), G.st ? [' · ', h('a', { href: '#/kokous', id: 'head-election' }, G.st.election)] : null), SPACE ? h('span', { class: 'tag space', id: 'space-tag' }, `Kokeilutila ${SPACE}`) : null),
+      h('span', { class: 'muted' }, h('a', { href: `#/${v}` }, VIEWS[v][0]), G.st ? [' · ', h('a', { href: '#/kokous', id: 'head-election' }, G.st.election)] : null), SPACE ? h('span', { class: 'tag space', id: 'space-tag' }, `Huone ${SPACE}`) : null),
     G.offline && G.st ? h('p', { class: 'note error' }, 'Yhteys palvelimeen katkesi. Yritetään uudelleen…') : null,
     h('main', {}, body),
     h('footer', {}, Object.entries(VIEWS).filter(([, x]) => !x[2]).map(([k, [label]]) => h('a', { href: `#/${k}`, class: k === v ? 'on' : '' }, label))),

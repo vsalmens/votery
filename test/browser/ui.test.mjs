@@ -429,6 +429,18 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   });
   await t.test('kokouksen hallinta sivulta: aineiston lataus, salaisuuden vaihto ja uusi kokous', async () => {
     await chair.click('#manage-open');
+    // Tulokset tekstinä: ihmisluettava yhteenveto ilman tunnisteita.
+    const text = await chair.evaluate(() => new Promise((res) => {
+      const orig = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async (t) => { navigator.clipboard.writeText = orig; res(t); };
+      document.getElementById('copy-results').click();
+    }));
+    assert.match(text, /äänestystulokset/);
+    assert.match(text, /Kierros 1: Kuka valitaan puheenjohtajaksi\?/);
+    assert.match(text, /Aino: 2/);
+    assert.match(text, /Annettuja ääniä 2, tyhjiä 1, hylättyjä 0\./);
+    assert.doesNotMatch(text, /lipputunniste|tarkiste/i);
+    await chair.waitForSelector('#msg-export.ok');
     const [download] = await Promise.all([chair.waitForEvent('download'), chair.click('#export')]);
     assert.equal(download.suggestedFilename(), 'votery-testi.json');
     const data = JSON.parse(readFileSync(await download.path(), 'utf8'));
@@ -464,7 +476,7 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     await pages.voter0.waitForSelector('#code');
   });
 
-  await t.test('kokeilutila: luonti Hallinnasta, oma osoite, oma salasana ja omat tallenteet', async () => {
+  await t.test('huone: luonti Hallinnasta, oma osoite, oma salasana ja omat tallenteet', async () => {
     await chair.fill('#space-name', 'kosti');
     await chair.click('#space-create');
     await chair.waitForSelector('#space-made');
@@ -474,7 +486,7 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     // Tilan sivu: merkintä yläpalkissa, oma kokous, kirjautuminen tilan salasanalla.
     const p = await open('space', '?kosti#/kokous', false);
     await p.waitForSelector('#space-tag');
-    assert.match(await p.textContent('header'), /Kokeilutila kosti/);
+    assert.match(await p.textContent('header'), /Huone kosti/);
     assert.match(await p.textContent('header'), /kosti/);
     await p.click('#chair-open');
     await p.fill('#chair-secret', secret);

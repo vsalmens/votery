@@ -121,14 +121,17 @@ näkymä vertaa selaimessa pyörivää sivua siihen (ks. [Tiivistevertailu](#tii
 | `…/votery/#/yhteislaite` | Kokoustilan yhteinen laite kännykättömille: yksi käynti lipunhaun aikana |
 | `…/votery/#/koodit` | Koodien jakaja: koodien luonti ja tulostus (ei heijasteta) |
 
-### Kokeilutilat
+### Huoneet
 
-Varsinaisen kokouksen Hallinnasta (Salasana ja uusi kokous → Kokeilutilat) voi perustaa
-erillisiä tiloja kokeiluun. Tila valitaan osoitteen kysymysmerkkiosalla, esimerkiksi
-`…/votery/?kosti` ja `…/votery/?kosti#/kokous`. Jokaisella tilalla on oma Durable
-Object eli oma tietokanta, oma hallintasalasana, omat koodit, laskijat ja kierrokset.
-Sivu on kaikille tiloille sama tiedosto. Selaimen tallenteet ovat tilakohtaisia.
-Ylläpitäjän varasalasana (`ADMIN_SECRET`) kelpaa jokaisessa tilassa.
+Päähuoneen Hallinnasta (Tulokset ja asetukset → Huoneet) voi perustaa erillisiä huoneita:
+omia kokouksia omalla osoitteella. Huone valitaan osoitteen kysymysmerkkiosalla,
+esimerkiksi `…/votery/?kosti` ja `…/votery/?kosti#/kokous`; ilman sitä ollaan
+päähuoneessa. Jokaisella huoneella on oma Durable Object eli oma tietokanta, oma
+hallintasalasana, omat koodit, laskijat ja kierrokset. Huoneen hallinta vaihtaa
+salasanansa ja aloittaa kokouksensa itse; päähuoneen hallinta voi antaa huoneelle uuden
+salasanan tai poistaa huoneen. Sivu on kaikille huoneille sama tiedosto, ja selaimen
+tallenteet ovat huonekohtaisia. Ylläpitäjän varasalasana (`ADMIN_SECRET`) kelpaa
+jokaisessa huoneessa.
 
 ## Protokolla
 
@@ -267,14 +270,17 @@ komentoriviltä: `npx wrangler deployments list`.
    Aseta ylläpitäjän varasalaisuus, vähintään 16 merkkiä:
    `npx wrangler secret put ADMIN_SECRET`
 2. **Kaikki muu tehdään sivulta**, näkymässä `#/kokous` kohdassa Hallinta →
-   Salasana ja uusi kokous:
+   Tulokset ja asetukset:
    - **Vaihda hallintasalasana.** Sivulta asetettu salaisuus korvaa edellisen sivulta
      asetetun. Workerin `ADMIN_SECRET` kelpaa aina, joten se on ylläpitäjän varakeino,
      jos puheenjohtajan salaisuus unohtuu.
    - **Aloita uusi kokous.** Poistaa pysyvästi edellisen kokouksen koodit, äänet,
      tulokset ja avaimet ja luo tyhjät kierrokset. Uuden nimen pitää erota edellisestä.
-   - **Lataa kokouksen aineisto.** JSON-tiedosto, jossa on kaikki julkinen tieto
-     laskennan toistamiseen. Lataa se pöytäkirjan liitteeksi ennen uutta kokousta.
+   - **Kopioi tulokset tekstinä.** Ihmisluettava yhteenveto lasketuista kierroksista
+     pöytäkirjaan, ilman tunnisteita.
+   - **Lataa tarkastusaineisto (JSON).** Kaikki julkinen tieto laskennan toistamiseen
+     jälkikäteen. Lataa se pöytäkirjan liitteeksi ennen uutta kokousta.
+   - **Huoneet.** Erilliset kokoukset omalla osoitteella ja salasanalla (ks. Huoneet).
 
    `wrangler.jsonc`:n `ELECTION` ja `ROUNDS` ovat vain aivan ensimmäisen kokouksen alkuarvot.
 3. **Sivu.** `config.json`: Workerin osoite. Aja `npm run build` ja commitoi

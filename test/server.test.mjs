@@ -380,7 +380,7 @@ test('uusi kokous sivulta: tyhjentää kaiken ja säilyttää hallintasalasanan'
   db.close();
 });
 
-test('kokeilutilat: oma kanta ja salasana, ei pääsyä ilman perustamista', async () => {
+test('huoneet: oma kanta ja salasana, ei pääsyä ilman perustamista', async () => {
   const main = await s.state();
   // Arvattu osoite ei luo tilaa.
   assert.equal((await s.call('/s/kosti/state')).error, 'no_space');
@@ -417,6 +417,14 @@ test('kokeilutilat: oma kanta ja salasana, ei pääsyä ilman perustamista', asy
   // Uusi kokous varsinaisessa tilassa ei hävitä tilaluetteloa.
   assert.equal((await s.admin('new-election', { name: 'tilojen-jalkeen', rounds: 2 })).ok, true);
   assert.deepEqual((await s.state()).spaces, ['kosti']);
+  // Päähuone voi antaa huoneelle uuden salasanan; vanha lakkaa kelpaamasta.
+  const reset = await s.admin('space-secret', { name: 'kosti' });
+  assert.equal(reset.ok, true);
+  assert.notEqual(reset.secret, made.secret);
+  assert.equal((await s.call('/s/kosti/admin/ping', {}, reset.secret)).ok, true);
+  assert.equal((await s.call('/s/kosti/admin/ping', {}, made.secret)).status, 401);
+  assert.equal((await s.admin('space-secret', { name: 'eiole' })).error, 'no_space');
+  assert.equal((await s.call('/s/kosti/admin/space-secret', { name: 'kosti' }, reset.secret)).error, 'main_only');
   // Poisto hävittää tilan tiedot, ja saman nimen voi perustaa uudelleen tyhjänä.
   assert.equal((await s.admin('space-delete', { name: 'kosti' })).ok, true);
   assert.equal((await s.call('/s/kosti/state')).error, 'no_space');
