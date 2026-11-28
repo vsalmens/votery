@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GXaM9DZV72L6V9tc33z+oLAnKP6ysyZMNyWZ6wyjVV8=' 'wasm-unsafe-eval'; style-src 'sha256-s+j8ZUEC3oyCZsa3Z+nY55zTuiGQ92llszTnJZFJIDA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kTp6YqYP/veeyHIugmvAtFJM2vWviYdrFaue8cib/ec=' 'wasm-unsafe-eval'; style-src 'sha256-s+j8ZUEC3oyCZsa3Z+nY55zTuiGQ92llszTnJZFJIDA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6597,14 +6597,14 @@ ${words.join("-")}`));
   var setMsg = (id, text, kind) => {
     G2.msg[id] = text ? { text, kind } : null;
   };
-  function questionBox(r2) {
+  function questionBox(r2, label = true) {
     const c2 = G2.content[r2.n];
     if (!c2) return null;
     if (c2.error) return h2("p", { class: "note error" }, `Kierroksen sisältöä ei voi varmentaa: ${c2.error}`);
     return h2(
       "div",
       { class: "question" },
-      h2("div", { class: "muted" }, `Kierros ${r2.n}`, r2.restricted ? " · rajoitettu" : ""),
+      label ? h2("div", { class: "muted" }, `Kierros ${r2.n}`, r2.restricted ? " · rajoitettu" : "") : r2.restricted ? h2("div", { class: "muted" }, "Rajoitettu kierros") : null,
       h2("h2", {}, c2.question),
       h2("p", { class: "muted" }, c2.k === 1 ? "Valitaan yksi." : `Valitaan enintään ${c2.k}.`, " Tyhjä ääni on aina mahdollinen.")
     );
@@ -7180,6 +7180,7 @@ npm ci && npm run verify`),
         t2.fingerprint != null ? h2("div", { class: "words" }, words3(t2.fingerprint)) : null
       );
     }));
+    const opened = st2.rounds.filter((x2) => x2.phase !== "new");
     let stage;
     if (!r2) {
       stage = h2(
@@ -7194,7 +7195,8 @@ npm ci && npm run verify`),
       stage = h2(
         "section",
         { class: "card stage" },
-        questionBox(r2),
+        questionBox(r2, opened.length < 2),
+        // valitsimen napissa on jo kierroksen numero
         G2.content[r2.n] && !G2.content[r2.n].error && r2.phase !== "closed" ? h2("ol", { class: "options" }, G2.content[r2.n].options.map((o2) => h2("li", {}, o2))) : null,
         h2("div", { class: "phases" }, ["tickets", "voting", "closed"].map((p2) => h2("span", { class: p2 === r2.phase ? "on" : "", "data-phase": p2 }, PHASES[p2]))),
         over ? h2("p", { class: "note alarm", id: "over-warning" }, `Varoitus: lippuja on haettu ${r2.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r2.present}.`) : null,
@@ -7205,7 +7207,6 @@ npm ci && npm run verify`),
         unlocked(r2) && !r2.shown ? h2("p", { class: "note info" }, "Molemmat lukot on avattu. Tulos voidaan laskea.") : null
       );
     }
-    const opened = st2.rounds.filter((x2) => x2.phase !== "new");
     const picker = opened.length > 1 ? h2("nav", { class: "rounds", id: "round-picker" }, opened.map((o2) => h2("button", { class: o2.n === r2.n ? "chip on" : "chip", onclick: () => {
       G2.form.stage = { n: o2.n, key: stageKey() };
       act(async () => {
@@ -7786,7 +7787,7 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
       made.length ? h2("section", { class: "card", id: "codes-out" }, list(0, "Tavalliset"), list(1, "Rajoitetut")) : null
     ];
   }
-  var VIEWS = { "": ["Äänestys", voterView], tarkastus: ["Tarkastus", auditorView], kokous: ["Kokous", meetingView], laskija: ["Ääntenlaskija", tellerView], koodit: ["Luo koodit", codesView], yhteislaite: ["Yhteislaite", kioskView, true] };
+  var VIEWS = { "": ["Äänestys", voterView], kokous: ["Kokous", meetingView], laskija: ["Ääntenlaskija", tellerView], koodit: ["Luo koodit", codesView], tarkastus: ["Tarkastus", auditorView], yhteislaite: ["Yhteislaite", kioskView, true] };
   var root = document.getElementById("app");
   function render(fromPoll) {
     const a2 = document.activeElement;
