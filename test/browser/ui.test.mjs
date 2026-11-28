@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer, addCodes, getTicket, ADMIN } from '../harness.mjs';
+import { startServer, addCodes, getTicket, ADMIN, P } from '../harness.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 let s, web, base, browser, codes;
@@ -277,6 +277,57 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.equal((await s.admin('close', { round: 2 })).ok, true);
     const st = await storage(p);
     assert.equal(JSON.stringify(st.local).includes(code), false, 'koodeja ei tallenneta selaimeen');
+  });
+
+  await t.test('yhteislaite: yksi käynti lipunhaun aikana, äänet lähtevät vasta äänestyksen avauduttua', async () => {
+    const n = 3;
+    const fresh = await addCodes(s, 2, 0);
+    assert.equal((await s.admin('open', { round: n, question: 'Kolmas', options: ['Kyllä', 'Ei'], k: 1, restricted: false })).ok, true);
+    const p = await open('kiosk', '#/yhteislaite');
+    await p.click('#kiosk-on');
+    const tickets = [];
+    for (const [i, c] of fresh.entries()) {
+      await p.fill('#kcode', c.code);
+      await p.click('#kiosk-go');
+      await p.click(`[data-option="${i}"]`);
+      await p.click('#to-confirm');
+      await p.click('#send-vote');
+      await p.waitForSelector('#kiosk-done');
+      tickets.push((await p.textContent('#kiosk-ticket')).trim());
+      // Laitteelle ei jää koodia, lipun avainta eikä keskeneräistä tilaa.
+      const st = await storage(p);
+      assert.deepEqual(st.keys, []);
+      assert.equal(JSON.stringify(st.local).includes(c.code), false);
+      assert.equal(st.local['votery:testi:kiosk-current'], undefined);
+      assert.equal(JSON.parse(st.local['votery:testi:kiosk'])[n].items.length, i + 1);
+      await p.click('#kiosk-next');
+      await p.waitForSelector('#kcode');
+    }
+    // Sama koodi uudelleen: selvä ilmoitus.
+    await p.fill('#kcode', fresh[0].code);
+    await p.click('#kiosk-go');
+    await p.waitForSelector('#msg-kiosk');
+    assert.match(await p.textContent('#msg-kiosk'), /jo käytetty/);
+    // Palvelimella on liput mutta ei yhtään ääntä ennen äänestyksen avaamista.
+    let round = await s.round(n);
+    assert.equal(round.tickets, 2);
+    assert.equal(round.votes, 0);
+    assert.equal((await s.admin('start', { round: n })).ok, true);
+    await p.waitForFunction(() => document.querySelector('#kiosk-status [data-round="3"] .sent')?.textContent === '2', null, { timeout: 40000 });
+    assert.equal((await s.round(n)).votes, 2);
+    assert.equal(JSON.parse((await storage(p)).local['votery:testi:kiosk'])[n].items.length, 0);
+    // Laskenta: äänet ovat mukana, ja ruudulla näytetyt tunnisteet löytyvät taululta.
+    assert.equal((await s.admin('close', { round: n })).ok, true);
+    for (const slot of ['A', 'B']) {
+      const priv = await pages[`teller${slot}`].evaluate((x) => JSON.parse(localStorage.getItem(`votery:testi:teller-${x.slot}`))[x.n - 1].priv, { slot, n });
+      assert.equal((await s.call('/teller/release', { round: n, slot, priv })).ok, true);
+    }
+    const result = await P.tally(await s.round(n), (await s.board(n)).votes);
+    assert.deepEqual(result.results.map((x) => x.count), [1, 1]);
+    assert.equal(result.rejected, 0);
+    const { wordsOfNum } = await import('../../src/shared/util.js');
+    const { WORDLIST } = await import('../harness.mjs');
+    assert.deepEqual(result.rows.map((x) => wordsOfNum(x.num, WORDLIST).join(' ')).sort(), [...tickets].sort());
   });
 
   await t.test('käyttöliittymässä ei näy heksaa eikä base64-tunnisteita', async () => {

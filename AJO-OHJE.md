@@ -56,6 +56,24 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
 19. Äänestäjät tarkistavat taululta oman rivinsä. Tarkastaja vertaa haettujen lippujen
     määrää ääniluetteloon ja äänten määrää haettuihin lippuihin.
 
+## Yhteislaite kännykättömille (tarvittaessa)
+
+Jos kaikilla äänioikeutetuilla ei ole omaa laitetta, kokoustilaan varataan yksi luotettu
+tabletti tai läppäri näkösuojan taakse ja sille valvoja.
+
+- Valvoja avaa osoitteen `#/yhteislaite` ja ottaa tilan käyttöön. Laite pidetään päällä,
+  verkossa ja sama sivu auki koko kokouksen ajan.
+- Jokainen käy laitteella **kerran, lipunhakuvaiheen aikana**: syöttää koodinsa, valitsee
+  ja vahvistaa. Ruudulle tulee kolmen sanan lipputunniste, jonka voi kirjoittaa muistiin.
+- Laite ei lähetä ääniä heti. Ne odottavat jonossa ja lähtevät, kun puheenjohtaja avaa
+  äänestyksen. **Puheenjohtaja avaa äänestyksen vasta, kun yhteislaitteen jono on käyty
+  läpi**, ja sulkee kierroksen vasta, kun valvoja ilmoittaa laskurin näyttävän
+  "jonossa 0".
+- Jos laite sammuu tai sivu suljetaan ennen kuin jono on lähetetty, jonossa olleet äänet
+  menetetään ja kierros uusitaan.
+- Laite näkee käyttäjiensä valinnat. Älä käytä yhteislaitteena kenenkään ehdokkaan tai
+  asianosaisen laitetta.
+
 ## Poikkeustilanteet
 
 | Tilanne | Toiminta |

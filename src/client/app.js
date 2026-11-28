@@ -402,7 +402,7 @@ function ticketError(r, rec) {
   return h('div', { class: 'note error' }, h('p', {}, rec.error === 'bad_blind_signature' ? 'Palvelimen allekirjoitus ei kelpaa. Ilmoita puheenjohtajalle.' : errText(rec.error)), again('Yritä uudelleen'));
 }
 
-function ballot(r) {
+function ballot(r, cast = castVote) {
   const c = G.content[r.n];
   const f = (G.form.ballot = G.form.ballot && G.form.ballot.n === r.n ? G.form.ballot : { n: r.n, picks: [], blank: false, confirm: false });
   const toggle = (i) => {
@@ -420,7 +420,7 @@ function ballot(r) {
       h('p', { class: 'muted' }, 'Ääntä ei voi muuttaa lähettämisen jälkeen.'),
       message('vote'),
       h('div', { class: 'row' },
-        h('button', { class: 'primary', id: 'send-vote', disabled: G.busy, onclick: () => act(() => castVote(r, f.blank ? [] : f.picks)) }, 'Lähetä ääni'),
+        h('button', { class: 'primary', id: 'send-vote', disabled: G.busy, onclick: () => act(() => cast(r, f.blank ? [] : f.picks)) }, 'Lähetä ääni'),
         h('button', { class: 'ghost', onclick: () => { f.confirm = false; render(); } }, 'Takaisin')));
   }
   return h('div', { class: 'ballot' },
@@ -751,6 +751,148 @@ function tellerView() {
 
 // --- Runko -----------------------------------------------------------------
 
+// --- Yhteislaite ------------------------------------------------------------
+// Kännykättömille: yksi käynti lipunhakuvaiheen aikana. Laite hakee lipun,
+// äänestäjä valitsee heti, ja laite salaa ja allekirjoittaa äänen, tuhoaa lipun
+// avaimen ja unohtaa koodin. Äänet odottavat jonossa sekoitetussa järjestyksessä
+// ja lähtevät satunnaisin viivein vasta, kun puheenjohtaja avaa äänestyksen.
+// Palvelimelle nämä äänestäjät näyttävät samalta kuin muutkin.
+
+const kioskQueue = (n) => (load('kiosk') || {})[n] || { items: [], sent: 0, lost: 0 };
+const kioskSave = (n, q) => save('kiosk', { ...(load('kiosk') || {}), [n]: q });
+const kioskKey = (n) => `kiosk:${G.st.election}:${n}`;
+const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
+async function kioskDrop(n) {
+  await idb('readwrite', (s) => s.delete(kioskKey(n)));
+  save('kiosk-current', null);
+}
+
+async function kioskTicket(r) {
+  const w = validWords('kcode', CODE_WORDS);
+  if (!w) return setMsg('kiosk', 'Koodissa pitää olla neljä listan sanaa. Tarkista kirjoitusasu.');
+  let cur = load('kiosk-current');
+  if (!cur || cur.n !== r.n || !cur.pending) {
+    const { privateKey, pending } = await P.prepareTicket(r);
+    await idb('readwrite', (s) => s.put(privateKey, kioskKey(r.n)));
+    cur = { n: r.n, pending };
+    save('kiosk-current', cur);
+  }
+  const res = await api('/ticket', { round: r.n, code: codeString(w), blinded: cur.pending.blinded });
+  if (res.error) {
+    const text = {
+      code_used: 'Tämä koodi on jo käytetty tällä kierroksella. Jos et ole itse äänestänyt, ilmoita heti puheenjohtajalle.',
+      code_unknown: 'Koodia ei tunnisteta. Tarkista kirjoitusasu.',
+      code_restricted: 'Tämä kierros on rajoitettu, eikä koodisi kelpaa siihen.',
+      network: 'Yhteys ei toimi. Yritä uudelleen samalla koodilla.',
+    }[res.error] || errText(res.error);
+    return setMsg('kiosk', text);
+  }
+  try {
+    save('kiosk-current', { n: r.n, ticket: await P.finishTicket(r, cur.pending, res.blindSig) });
+  } catch {
+    return setMsg('kiosk', 'Palvelimen allekirjoitus ei kelpaa. Kutsu valvoja.');
+  }
+  G.form.kcode = '';
+  G.form.ballot = null;
+  setMsg('kiosk', null);
+}
+
+async function kioskCast(r, choices) {
+  const cur = load('kiosk-current');
+  const privateKey = await idb('readonly', (s) => s.get(kioskKey(r.n)));
+  if (!cur?.ticket || cur.n !== r.n || !privateKey) return setMsg('vote', 'Lippua ei löydy tältä laitteelta. Kutsu valvoja.');
+  const vote = await P.buildVote(r, cur.ticket, privateKey, choices);
+  const q = kioskQueue(r.n);
+  q.items.splice(rand32() % (q.items.length + 1), 0, { vote }); // satunnaiseen kohtaan: jono ei kerro käyntijärjestystä
+  kioskSave(r.n, q);
+  await kioskDrop(r.n); // lipun avain ja keskeneräinen tila pois heti
+  const done = (G.kioskDone = { n: r.n, num: await ticketNum(unb64(cur.ticket.ticket)) });
+  G.form.ballot = null;
+  setTimeout(() => { if (G.kioskDone === done) { G.kioskDone = null; render(true); } }, 30000);
+}
+
+async function kioskPump() {
+  if (!G.st || G.kioskSending || !load('kiosk')) return;
+  G.kioskSending = true;
+  try {
+    for (const r of G.st.rounds) {
+      const q = kioskQueue(r.n);
+      if (!q.items.length) continue;
+      if (r.phase === 'closed') {
+        kioskSave(r.n, { ...q, items: [], lost: q.lost + q.items.length });
+        render(true);
+        continue;
+      }
+      if (r.phase !== 'voting') continue;
+      if (q.items.some((it) => !it.sendAt)) {
+        for (const it of q.items) it.sendAt ||= Date.now() + Math.floor((rand32() / 2 ** 32) * SEND_DELAY_MS);
+        kioskSave(r.n, q);
+      }
+      const due = q.items.find((it) => Date.now() >= it.sendAt);
+      if (!due) continue;
+      const res = await api('/vote', due.vote);
+      const now = kioskQueue(r.n); // jonoon on voinut tulla uusi ääni lähetyksen aikana
+      const i = now.items.findIndex((it) => it.vote.ticket === due.vote.ticket);
+      if (i < 0) continue;
+      if (res.ok) { now.items.splice(i, 1); now.sent++; }
+      else if (res.error === 'network' || res.error === 'phase') now.items[i].sendAt = Date.now() + 3000;
+      else { now.items.splice(i, 1); now.lost++; }
+      kioskSave(r.n, now);
+      render(true);
+    }
+  } finally {
+    G.kioskSending = false;
+  }
+}
+
+function kioskStatus() {
+  const all = load('kiosk') || {};
+  const rows = Object.entries(all).filter(([, q]) => q.items.length || q.sent || q.lost);
+  return h('section', { class: 'card quiet', id: 'kiosk-status' },
+    h('p', { class: 'muted' }, 'Valvojalle: pidä laite päällä, verkossa ja tämä sivu auki, kunnes jono on tyhjä. Äänet lähtevät, kun puheenjohtaja avaa äänestyksen.'),
+    rows.map(([n, q]) => h('p', { class: q.lost ? 'note alarm' : 'muted', 'data-round': n },
+      `Kierros ${n}: jonossa `, h('strong', { class: 'queued' }, String(q.items.length)), ', lähetetty ', h('strong', { class: 'sent' }, String(q.sent)),
+      q.lost ? `, MENETETTY ${q.lost}. Ilmoita puheenjohtajalle: kierros suljettiin ennen kuin äänet ehtivät perille.` : '')));
+}
+
+function kioskView() {
+  if (!load('kiosk-on')) {
+    return h('section', { class: 'card' }, h('h2', {}, 'Yhteislaite'),
+      h('p', {}, 'Tämä tila on tarkoitettu kokoustilan yhteiselle laitteelle, jolla äänestävät ne, joilla ei ole omaa laitetta. Jokainen käy laitteella kerran lipunhakuvaiheen aikana.'),
+      h('p', { class: 'note info' }, 'Älä ota tilaa käyttöön omalla puhelimellasi. Omalla laitteella äänestetään tavallisessa näkymässä.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', id: 'kiosk-on', onclick: () => { save('kiosk-on', true); render(); } }, 'Ota yhteislaitetila käyttöön'),
+        h('a', { class: 'button ghost', href: '#/' }, 'Takaisin')));
+  }
+  const r = activeRound();
+  const cur = load('kiosk-current');
+  let card;
+  if (G.kioskDone) {
+    card = h('section', { class: 'card' }, h('div', { class: 'note ok', id: 'kiosk-done' },
+      h('h2', {}, 'Äänesi on tallennettu'),
+      h('p', {}, 'Se lähetetään, kun puheenjohtaja avaa äänestyksen. Lipputunnisteesi:'),
+      h('p', { class: 'words big', id: 'kiosk-ticket' }, words3(G.kioskDone.num)),
+      h('p', { class: 'muted' }, 'Kirjoita sanat muistiin, jos haluat tarkistaa äänesi tulostaululta.')),
+      h('button', { class: 'primary', id: 'kiosk-next', onclick: () => { G.kioskDone = null; render(); } }, 'Valmis, seuraava äänestäjä'));
+  } else if (!r) {
+    card = h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna.'));
+  } else if (cur?.ticket && cur.n === r.n) {
+    card = h('section', { class: 'card' }, questionBox(r), ballot(r, kioskCast));
+  } else if (r.phase !== 'tickets') {
+    card = h('section', { class: 'card' }, questionBox(r),
+      h('p', { class: 'note info', id: 'kiosk-late' }, 'Lipunhaku on tällä kierroksella päättynyt. Yhteislaitteella äänestetään lipunhaun aikana.'));
+  } else {
+    card = h('section', { class: 'card' }, questionBox(r),
+      h('p', {}, 'Anna äänestyskoodisi. Valitset heti sen jälkeen.'),
+      h('p', { class: 'muted' }, 'Jos olet esteellinen tässä asiassa, älä syötä koodia.'),
+      wordField('kcode', CODE_WORDS, 'sana-sana-sana-sana'),
+      message('kiosk'),
+      h('button', { class: 'primary', id: 'kiosk-go', disabled: G.busy, onclick: () => act(() => kioskTicket(r)) }, G.busy ? 'Haetaan…' : 'Jatka'));
+  }
+  return [card, kioskStatus()];
+}
+
 // --- Koodien luonti (koodien jakajan omalla koneella, ei heijasteta) --------
 
 function codesView() {
@@ -820,7 +962,7 @@ function codesView() {
   ];
 }
 
-const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastaja: ['Tarkastaja', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView] };
+const VIEWS = { '': ['Äänestys', voterView], taulu: ['Tulostaulu', boardView], tarkastaja: ['Tarkastaja', auditorView], kokous: ['Kokous', meetingView], laskija: ['Ääntenlaskija', tellerView], koodit: ['Koodit', codesView], yhteislaite: ['Yhteislaite', kioskView, true] };
 
 const root = document.getElementById('app');
 
@@ -841,7 +983,7 @@ function render(fromPoll) {
     h('header', {}, h('h1', {}, 'Votery'), h('span', { class: 'muted' }, VIEWS[v][0], G.st ? ` · ${G.st.election}` : '')),
     G.offline && G.st ? h('p', { class: 'note error' }, 'Yhteys palvelimeen katkesi. Yritetään uudelleen…') : null,
     h('main', {}, body),
-    h('footer', {}, Object.entries(VIEWS).map(([k, [label]]) => h('a', { href: `#/${k}`, class: k === v ? 'on' : '' }, label))),
+    h('footer', {}, Object.entries(VIEWS).filter(([, x]) => !x[2]).map(([k, [label]]) => h('a', { href: `#/${k}`, class: k === v ? 'on' : '' }, label))),
   ].filter(Boolean));
   if (focus) {
     const el = document.getElementById(focus.id);
@@ -873,6 +1015,6 @@ async function tick() {
 window.addEventListener('hashchange', () => { render(); refresh(); });
 document.addEventListener('focusout', () => setTimeout(() => { if (G.dirty) render(true); }, 50));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(pump, 500);
+setInterval(async () => { await pump(); await kioskPump(); }, 500);
 render();
 tick();

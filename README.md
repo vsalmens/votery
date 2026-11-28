@@ -27,6 +27,7 @@ Omaa kryptografiaa ei ole. Käytössä ovat:
 | `…/votery/#/tarkastaja` | Tarkastaja: käytettyjen koodien tarkisteet ja haku |
 | `…/votery/#/kokous` | Heijastettava yhteinen näkymä ja puheenjohtajan komennot |
 | `…/votery/#/laskija` | Ääntenlaskija: avainten luonti ja lukon avaaminen |
+| `…/votery/#/yhteislaite` | Kokoustilan yhteinen laite kännykättömille: yksi käynti lipunhaun aikana |
 | `…/votery/#/koodit` | Koodien jakaja: koodien luonti ja tulostus (ei heijasteta) |
 
 ## Protokolla
@@ -116,6 +117,11 @@ RSA-yksityisavaimella.
   palvelimella; väärät yritykset näkyvät yhteisen näkymän laskurissa.
 - **Eri sivu eri kävijälle.** GitHub Pages voisi tarjoilla jollekulle eri tiedoston.
   Tiivistevertailu suojaa vain sitä, joka vertaa.
+- **Yhteislaite näkee käyttäjiensä valinnat.** Tila `#/yhteislaite` hakee lipun ja
+  ottaa valinnan samalla käynnillä, salaa äänen ja lähettää sen vasta äänestyksen
+  avauduttua, joten palvelimelle nämä äänestäjät näyttävät samalta kuin muut. Itse
+  laitteeseen ja sen valvojaan on kuitenkin luotettava, ja sammunut laite hukkaa
+  jonossa olevat äänet.
 - **Koodien jakaja voi tietää, kuka sai minkä koodin.** Kulhosta nostettaessa ei,
   mutta Zoom-yksityisviestissä kyllä. Koodista ei silti pääse ääneen; jakaja näkisi
   vain käytettyjen listalta, haettiinko koodilla lippu.
