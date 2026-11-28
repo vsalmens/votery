@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GU5+vVMmPXxWkF3ctxQwod7EwDnvzWi9X3z2V0JZWZE=' 'wasm-unsafe-eval'; style-src 'sha256-zFERl3Vz6eMCc0scd5OXb+FDY6URZ1gL7EPNmXQnhbo='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-i6qoPgnqO9m9vKgcfhbTjove+ZRq1ZspH+pFMtIlqLc=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -24,6 +24,7 @@ body[data-view="kokous"] #app { max-width: 68rem; }
 header { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.5rem 0 0.25rem; }
 h1 { font-size: 1.15rem; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
 header a { color: inherit; text-decoration: none; }
+header .muted a { text-decoration: underline; text-underline-offset: 3px; }
 header a:hover { text-decoration: underline; }
 header .muted { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--yellow); }
 h2 { font-size: 1.9rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.025em; margin: 0.2rem 0 0.6rem; text-wrap: balance; }
@@ -7919,7 +7920,13 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
         "header",
         {},
         h2("h1", {}, h2("a", { href: `https://github.com/${REPO}#readme`, target: "_blank", rel: "noopener", title: "Lähdekoodi ja mallin kuvaus GitHubissa" }, "Votery")),
-        h2("span", { class: "muted" }, h2("a", { href: `#/${v2}` }, VIEWS[v2][0]), G2.st ? [" · ", h2("a", { href: "#/kokous", id: "head-election" }, G2.st.election)] : null),
+        // Äänestys ja kokouksen nimi ovat linkkejä, paitsi siinä näkymässä, jossa jo ollaan.
+        h2(
+          "span",
+          { class: "muted" },
+          v2 === "" ? "Äänestys" : h2("a", { href: "#/", id: "head-vote" }, "Äänestys"),
+          G2.st ? [" · ", v2 === "kokous" ? G2.st.election : h2("a", { href: "#/kokous", id: "head-election" }, G2.st.election)] : null
+        ),
         SPACE ? h2("span", { class: "tag space", id: "space-tag" }, `Huone ${SPACE}`) : null
       ),
       G2.offline && G2.st ? h2("p", { class: "note error" }, "Yhteys palvelimeen katkesi. Yritetään uudelleen…") : null,

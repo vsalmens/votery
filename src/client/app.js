@@ -1294,7 +1294,9 @@ function render(fromPoll) {
     : !G.st ? h('section', { class: 'card' }, h('p', {}, G.offline ? 'Palvelimeen ei saada yhteyttä.' : 'Ladataan…')) : VIEWS[v][1]();
   root.replaceChildren(...[
     h('header', {}, h('h1', {}, h('a', { href: `https://github.com/${REPO}#readme`, target: '_blank', rel: 'noopener', title: 'Lähdekoodi ja mallin kuvaus GitHubissa' }, 'Votery')),
-      h('span', { class: 'muted' }, h('a', { href: `#/${v}` }, VIEWS[v][0]), G.st ? [' · ', h('a', { href: '#/kokous', id: 'head-election' }, G.st.election)] : null), SPACE ? h('span', { class: 'tag space', id: 'space-tag' }, `Huone ${SPACE}`) : null),
+      // Äänestys ja kokouksen nimi ovat linkkejä, paitsi siinä näkymässä, jossa jo ollaan.
+      h('span', { class: 'muted' }, v === '' ? 'Äänestys' : h('a', { href: '#/', id: 'head-vote' }, 'Äänestys'),
+        G.st ? [' · ', v === 'kokous' ? G.st.election : h('a', { href: '#/kokous', id: 'head-election' }, G.st.election)] : null), SPACE ? h('span', { class: 'tag space', id: 'space-tag' }, `Huone ${SPACE}`) : null),
     G.offline && G.st ? h('p', { class: 'note error' }, 'Yhteys palvelimeen katkesi. Yritetään uudelleen…') : null,
     h('main', {}, body),
     h('footer', {}, Object.entries(VIEWS).filter(([, x]) => !x[2]).map(([k, [label]]) => h('a', { href: `#/${k}`, class: k === v ? 'on' : '' }, label))),
