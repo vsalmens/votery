@@ -28,6 +28,11 @@ a { color: var(--yellow); }
 .art svg { display: block; width: 100%; height: auto; }
 .words { font-family: var(--mono); font-weight: 700; letter-spacing: 0.01em; }
 .words.big { font-size: 1.5rem; }
+.words.small { font-size: 0.85rem; font-weight: 500; }
+.note .words.big { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+#my-votes td { vertical-align: top; }
+#my-votes tr:last-child td { border-bottom: none; }
+#my-votes td.missing { color: var(--pink); font-weight: 700; }
 
 button, .button { font: inherit; font-weight: 700; border-radius: 0; border: 2px solid var(--line); background: var(--card); color: var(--ink);
   padding: 0.7rem 1rem; min-height: 3rem; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

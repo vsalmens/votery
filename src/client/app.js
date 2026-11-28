@@ -129,7 +129,9 @@ function neededBoards() {
   if (v === 'tarkastus') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
   if (v === 'kokous') return [stageRound()?.n].filter(Boolean);
   const r = activeRound() || lastClosed();
-  return r ? [r.n] : [];
+  // Äänestäjän "Omat ääneni" tarvitsee ne lasketut kierrokset, joilla tämä laite äänesti.
+  const own = st.rounds.filter((x) => counted(x) && load(`r${x.n}`)?.done).map((x) => x.n);
+  return [...new Set([...(r ? [r.n] : []), ...own])];
 }
 
 async function derive() {
@@ -494,6 +496,7 @@ function voterView() {
     return [
       h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.')),
       last ? voterResult(last) : null,
+      myVotes(last?.n),
       voterExtras(last),
     ];
   }
@@ -521,7 +524,7 @@ function voterView() {
   } else if (!rec.ticket) {
     body = h('div', { class: 'note info', id: 'no-ticket' }, h('p', {}, 'Et hakenut lippua tälle kierrokselle, joten et voi äänestää siinä.'));
   } else body = ballot(r);
-  return [h('section', { class: 'card' }, questionBox(r), body), voterExtras(r)];
+  return [h('section', { class: 'card' }, questionBox(r), body), myVotes(), voterExtras(r)];
 }
 
 function voterExtras(r) {
@@ -537,6 +540,23 @@ function voterExtras(r) {
       activeRound() ? null : h('a', { class: 'button ghost', href: '#/kokous' }, 'Tulos ja kaikki äänet')));
 }
 
+// Omat äänet aiemmilta lasketuilta kierroksilta: pysyvät näkyvissä seuraavien kierrosten ajan.
+function myVotes(skip) {
+  const items = G.st.rounds.filter((r) => r.n !== skip && counted(r) && load(`r${r.n}`)?.done).map((r) => {
+    const t = G.tallies[r.n];
+    if (!t || t.error) return null;
+    const row = t.rows.find((x) => x.ticket === load(`r${r.n}`).ticketId);
+    return h('tr', { 'data-round': r.n },
+      h('td', {}, h('div', { class: 'muted' }, `Kierros ${r.n}`), t.content.question),
+      row ? h('td', {}, h('strong', {}, choiceText(t, row)), h('div', { class: 'words small' }, words3(row.num)))
+        : h('td', { class: 'missing' }, 'Ääntäsi ei löydy lasketuista. Ilmoita puheenjohtajalle.'));
+  }).filter(Boolean);
+  if (!items.length) return null;
+  return h('section', { class: 'card', id: 'my-votes' }, h('h3', {}, 'Omat ääneni'),
+    h('p', { class: 'muted' }, 'Aiemmat kierrokset: valintasi ja lipputunnisteesi. Tiedot ovat vain tällä laitteella.'),
+    h('table', {}, items));
+}
+
 // Äänestäjän oma näkymä suljetusta kierroksesta: tulos ja oma ääni, ei muiden rivejä.
 function voterResult(r) {
   const t = G.tallies[r.n];
@@ -550,7 +570,9 @@ function voterResult(r) {
     counted(r) ? resultBox(r) : h('p', { class: 'note info' }, 'Kierros on suljettu. Tulos näkyy kaikille yhtä aikaa, kun molemmat lukot on avattu ja tulos laskettu.'),
     row ? h('div', { class: 'note ok', id: 'own-row' }, h('h3', {}, 'Oma äänesi'),
       h('p', {}, h('span', { class: 'chosen' }, choiceText(t, row))),
-      h('p', { class: 'muted' }, 'Lipputunnisteesi: ', wordsEl(row.num), '. Äänesi on mukana laskennassa.'))
+      h('p', { class: 'muted' }, 'Lipputunnisteesi'),
+      h('p', { class: 'words big', id: 'own-ticket' }, words3(row.num)),
+      h('p', { class: 'muted' }, 'Äänesi on mukana laskennassa. Löydät saman rivin tällä tunnisteella Kokous-näkymän listasta.'))
       : done && mine ? h('p', { class: 'note alarm', id: 'own-missing' }, 'Ääntäsi ei löydy lasketuista äänistä. Ilmoita heti puheenjohtajalle.') : null,
     G.form.showCheck ? null : myCodeStatus(r));
 }
@@ -700,7 +722,7 @@ function meetingView() {
       over ? h('p', { class: 'note alarm', id: 'over-warning' }, `Varoitus: lippuja on haettu ${r.tickets}, mutta äänioikeutettuja on kirjattu läsnä vain ${r.present}.`) : null,
       r.present == null && r.tickets > 0 ? h('p', { class: 'note info', id: 'present-missing' }, 'Äänioikeutettujen läsnäolijoiden määrää ei ole kirjattu tälle kierrokselle.') : null,
       countsBox(r, true),
-      r.phase === 'closed' ? [h('h3', {}, 'Kaksi lukkoa'), locksBox(r)] : [h('h3', {}, 'Ääntenlaskijoiden avaimet'), tellers],
+      r.phase === 'closed' ? locksBox(r) : [h('h3', {}, 'Ääntenlaskijoiden avaimet'), tellers],
       counted(r) ? [resultBox(r), voteRows(r)] : null,
       unlocked(r) && !r.shown ? h('p', { class: 'note info' }, 'Molemmat lukot on avattu. Tulos voidaan laskea.') : null);
   }

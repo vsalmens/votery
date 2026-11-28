@@ -256,6 +256,8 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     const p = pages.voter0;
     await p.waitForSelector('#own-row', { timeout: 15000 });
     assert.match(await p.textContent('#own-row'), /Oma äänesi.*Aino/s);
+    assert.equal((await p.textContent('#own-ticket')).trim().split(' ').length, 3, 'lipputunniste näkyy isolla');
+    assert.equal(await p.locator('#my-votes').count(), 0, 'viimeisin kierros ei toistu listassa');
     // Sivu, jolla ei ole lippua, näkee saman tuloksen ilman omaa ääntä.
     await pages.thief.waitForSelector('#result', { timeout: 15000 });
     assert.equal(await pages.thief.locator('#own-row, #own-missing').count(), 0);
@@ -347,6 +349,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     const code = (await p.locator('.codesheet[data-kind="0"] .slip .code').first().textContent()).trim();
     assert.match(code, /^[a-zäö]+(-[a-zäö]+){3}$/);
     assert.equal((await s.admin('open', { round: 2, question: 'Toinen', options: ['Kyllä', 'Ei'], k: 1, restricted: false })).ok, true);
+    // Uuden kierroksen aikana aiemman kierroksen oma ääni ja tunniste pysyvät näkyvissä.
+    await pages.voter0.waitForSelector('#my-votes tr[data-round="1"]', { timeout: 15000 });
+    assert.match(await pages.voter0.textContent('#my-votes tr[data-round="1"]'), /Kierros 1.*Aino/s);
     assert.ok((await getTicket(s, 2, code)).ticket);
     assert.equal((await s.admin('close', { round: 2 })).ok, true);
     const st = await storage(p);
@@ -357,7 +362,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.match(await p.textContent('#msg-copy'), /Kopioitu \d+ koodia|Valitse ja kopioi/);
     // Kierroksen 1 lipunhaku päättyi ennen näitä koodeja: sen luku ei muutu.
     assert.deepEqual((await s.round(1)).codes, before);
-    await chair.waitForFunction((n) => document.querySelector('#count-codes')?.textContent === n, String(before.regular));
+    // Kierros 2 suljettiin lisäyksen jälkeen: sen luvussa uudet koodit ovat mukana.
+    assert.equal((await s.round(2)).codes.regular, before.regular + 5);
+    await chair.waitForFunction((n) => document.querySelector('#count-codes')?.textContent === n, String(before.regular + 5));
   });
 
   await t.test('yhteislaite: yksi käynti lipunhaun aikana, äänet lähtevät vasta äänestyksen avauduttua', async () => {
