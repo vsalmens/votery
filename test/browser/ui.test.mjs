@@ -175,6 +175,8 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   });
 
   await t.test('äänestys: valinta, vahvistus, lähetys ja avaimen tuhoaminen', async () => {
+    if (process.env.SHOTS) await chair.screenshot({ path: join(process.env.SHOTS, 'mid-chair-tickets.png'), fullPage: true });
+    if (process.env.SHOTS) await pages.voter1.screenshot({ path: join(process.env.SHOTS, 'mid-voter-ticket.png'), fullPage: true });
     await chair.click('#start');
     await chair.click('#start-yes');
     await chair.waitForSelector('[data-phase="voting"].on');
@@ -188,7 +190,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
         await p.click(`[data-option="${picks[i]}"]`); // yhden valinnan kierroksella uusi valinta korvaa edellisen
         assert.equal(await p.locator('.option.on').count(), 1);
       }
+      if (i === 0 && process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'mid-ballot.png'), fullPage: true });
       await p.click('#to-confirm');
+      if (i === 0 && process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'mid-confirm.png'), fullPage: true });
       assert.equal((await p.textContent('#chosen')).trim(), picks[i] === null ? 'Tyhjä' : 'Aino');
       await p.click('#send-vote');
       await p.waitForSelector('#vote-sending, #vote-done');
@@ -216,6 +220,8 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
   });
 
   await t.test('sulkeminen, avainten luovutus ja laskenta', async () => {
+    if (process.env.SHOTS) await chair.screenshot({ path: join(process.env.SHOTS, 'mid-chair-voting.png'), fullPage: true });
+    if (process.env.SHOTS) await pages.voter0.screenshot({ path: join(process.env.SHOTS, 'mid-voted.png'), fullPage: true });
     await chair.click('#close');
     await chair.click('#close-yes');
     await chair.waitForSelector('[data-phase="closed"].on');
@@ -381,7 +387,9 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
       await p.fill('#kcode', c.code);
       await p.click('#kiosk-go');
       await p.click(`[data-option="${i}"]`);
+      if (i === 0 && process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'mid-ballot.png'), fullPage: true });
       await p.click('#to-confirm');
+      if (i === 0 && process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'mid-confirm.png'), fullPage: true });
       await p.click('#send-vote');
       await p.waitForSelector('#kiosk-done');
       tickets.push((await p.textContent('#kiosk-ticket')).trim());

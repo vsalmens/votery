@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SkM11eKjt8TxupClhJnXp7+vGMmf5IButgtYSglY5aQ=' 'wasm-unsafe-eval'; style-src 'sha256-CXCq4FzNQaiSO3eV7nz3tiXe1USuJiGYRwIpdEDHMdY='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qoJ6gj+m96VF0EbmjZKqR9Pt9PVxuBwtJSSZ8DRyrEc=' 'wasm-unsafe-eval'; style-src 'sha256-7xnHA3e3n+qhaNB3n4nUXe8fRkLm6KvFdg3X0jimuzQ='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -45,6 +45,9 @@ a { color: var(--yellow); }
 /* Lajit: lipputunniste on keltainen lippu, koodin tarkiste minttukehyksinen ja kursiivi, koodi valkoinen lappu. */
 .words.ticket, .words.chk, .words.code { padding: 0.08em 0.45em; box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: nowrap; }
 .words.ticket { background: var(--yellow); color: var(--navy); }
+/* Iso tunniste saa rivittyä: pitkät sanat eivät mahdu kapealle ruudulle yhdelle riville. */
+.big .words { white-space: normal; display: inline-block; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .big { font-size: 1.25rem; } table.nums th, table.nums td { padding-left: 0.2rem; padding-right: 0.2rem; } table.nums { font-size: 0.78rem; } table.nums th { font-size: 0.6rem; } table.nums td:first-child { font-size: 0.68rem; } }
 .words.chk { background: var(--deep); color: var(--mint); outline: 2px dashed var(--mint); outline-offset: -2px; font-style: italic; font-weight: 600; }
 .words.code { background: var(--paper); color: var(--navy); }
 .note.ok .words.ticket { outline: 2px solid var(--navy); outline-offset: -2px; }
@@ -130,7 +133,8 @@ ul.checks { list-style: none; padding: 0; columns: 12rem; font-size: 0.8rem; }
 ul.checks li { margin: 0.25rem 0; }
 ul.checks .words.chk { outline-width: 1px; }
 li.used { font-weight: 700; color: var(--mint); }
-table.nums { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+table.nums { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.82rem; }
+table.nums th:first-child { width: 19%; }
 table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
 table.nums th:first-child, table.nums td:first-child { text-align: left; }
 table.nums th { font-weight: 700; color: var(--muted); font-size: 0.8rem; }
@@ -6937,8 +6941,9 @@ ${words.join("-")}`));
     if (!r2) {
       const last = lastClosed();
       return [
-        h2("section", { class: "card" }, h2("h2", {}, "Odota"), h2("p", {}, "Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.")),
+        last ? null : h2("section", { class: "card" }, h2("h2", {}, "Odota"), h2("p", {}, "Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.")),
         last ? voterResult(last) : null,
+        last ? h2("p", { class: "muted", id: "wait-note" }, "Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa seuraavan.") : null,
         myVotes(last?.n),
         voterExtras(last)
       ];
@@ -7152,7 +7157,7 @@ npm ci && npm run verify`),
         opened.length ? h2(
           "table",
           { class: "nums", id: "audit-counts" },
-          h2("tr", {}, ["Kierros", "Läsnä", "Lippuja", "Käytettyjä koodeja", "Ääniä", "Vääriä koodeja", "Koodeja jaettu"].map((x2) => h2("th", {}, x2))),
+          h2("tr", {}, ["Kierros", "Läsnä", "Liput", "Koodit", "Äänet", "Väärät", "Jaettu"].map((x2) => h2("th", {}, x2))),
           opened.map((r2) => {
             const used = G2.boards[r2.n]?.used.length;
             return h2(
@@ -7175,7 +7180,7 @@ npm ci && npm run verify`),
             );
           })
         ) : h2("p", { class: "muted" }, "Yhtään kierrosta ei ole vielä avattu."),
-        h2("p", { class: "muted" }, "Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.")
+        h2("p", { class: "muted" }, "Koodit = käytetyt koodit, Väärät = tuntemattomat koodiyritykset, Jaettu = koodeja jaettu lipunhaun päättyessä. Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.")
       ),
       opened.map((r2) => {
         const b2 = G2.boards[r2.n];
@@ -7299,7 +7304,7 @@ npm ci && npm run verify`),
         ));
       } else if (!t2.registered) parts.push(h2("div", { class: "cmd" }, h2("p", { class: "muted" }, `Ääntenlaskija ${slot} ei ole vielä valinnut rooliaan (näkymä: Ääntenlaskija).`)));
     }
-    if (active || r2) {
+    if (active || r2 && r2.present == null) {
       const cur = active || r2;
       parts.push(h2(
         "div",

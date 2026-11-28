@@ -36,6 +36,9 @@ a { color: var(--yellow); }
 /* Lajit: lipputunniste on keltainen lippu, koodin tarkiste minttukehyksinen ja kursiivi, koodi valkoinen lappu. */
 .words.ticket, .words.chk, .words.code { padding: 0.08em 0.45em; box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: nowrap; }
 .words.ticket { background: var(--yellow); color: var(--navy); }
+/* Iso tunniste saa rivittyä: pitkät sanat eivät mahdu kapealle ruudulle yhdelle riville. */
+.big .words { white-space: normal; display: inline-block; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .big { font-size: 1.25rem; } table.nums th, table.nums td { padding-left: 0.2rem; padding-right: 0.2rem; } table.nums { font-size: 0.78rem; } table.nums th { font-size: 0.6rem; } table.nums td:first-child { font-size: 0.68rem; } }
 .words.chk { background: var(--deep); color: var(--mint); outline: 2px dashed var(--mint); outline-offset: -2px; font-style: italic; font-weight: 600; }
 .words.code { background: var(--paper); color: var(--navy); }
 .note.ok .words.ticket { outline: 2px solid var(--navy); outline-offset: -2px; }
@@ -121,7 +124,8 @@ ul.checks { list-style: none; padding: 0; columns: 12rem; font-size: 0.8rem; }
 ul.checks li { margin: 0.25rem 0; }
 ul.checks .words.chk { outline-width: 1px; }
 li.used { font-weight: 700; color: var(--mint); }
-table.nums { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+table.nums { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.82rem; }
+table.nums th:first-child { width: 19%; }
 table.nums th, table.nums td { text-align: right; padding: 0.3rem 0.35rem; border-bottom: 1px solid var(--line); }
 table.nums th:first-child, table.nums td:first-child { text-align: left; }
 table.nums th { font-weight: 700; color: var(--muted); font-size: 0.8rem; }

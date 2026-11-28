@@ -523,8 +523,9 @@ function voterView() {
   if (!r) {
     const last = lastClosed();
     return [
-      h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.')),
+      last ? null : h('section', { class: 'card' }, h('h2', {}, 'Odota'), h('p', {}, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa kierroksen.')),
       last ? voterResult(last) : null,
+      last ? h('p', { class: 'muted', id: 'wait-note' }, 'Yhtään kierrosta ei ole nyt avoinna. Sivu päivittyy itsestään, kun puheenjohtaja avaa seuraavan.') : null,
       myVotes(last?.n),
       voterExtras(last),
     ];
@@ -682,7 +683,7 @@ function auditorView() {
       h('h3', {}, 'Lukumäärät kierroksittain'),
       h('p', { class: 'muted' }, st.codes.restricted ? `Koodeja jaettu nyt: tavallisia ${st.codes.regular}, rajoitettuja ${st.codes.restricted}.` : `Koodeja jaettu nyt: ${st.codes.regular}.`, ' Taulukossa on kullekin kierrokselle lipunhaun päättyessä jaettu määrä.'),
       opened.length ? h('table', { class: 'nums', id: 'audit-counts' },
-        h('tr', {}, ['Kierros', 'Läsnä', 'Lippuja', 'Käytettyjä koodeja', 'Ääniä', 'Vääriä koodeja', 'Koodeja jaettu'].map((x) => h('th', {}, x))),
+        h('tr', {}, ['Kierros', 'Läsnä', 'Liput', 'Koodit', 'Äänet', 'Väärät', 'Jaettu'].map((x) => h('th', {}, x))),
         opened.map((r) => {
           const used = G.boards[r.n]?.used.length;
           return h('tr', { 'data-round': r.n },
@@ -693,7 +694,7 @@ function auditorView() {
             h('td', {}, r.present ?? '–'), h('td', {}, r.tickets), h('td', {}, used ?? '–'), h('td', {}, r.votes), h('td', {}, r.bad),
             h('td', {}, ((c) => c.regular + c.restricted)(r.codes || st.codes)));
         })) : h('p', { class: 'muted' }, 'Yhtään kierrosta ei ole vielä avattu.'),
-      h('p', { class: 'muted' }, 'Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.')),
+      h('p', { class: 'muted' }, 'Koodit = käytetyt koodit, Väärät = tuntemattomat koodiyritykset, Jaettu = koodeja jaettu lipunhaun päättyessä. Lippuja saa olla enintään läsnäolijoiden verran, ääniä enintään lippujen verran, ja käytettyjä koodeja yhtä monta kuin lippuja.')),
     opened.map((r) => {
       const b = G.boards[r.n];
       return h('section', { class: 'card' },
@@ -789,7 +790,8 @@ function chairPanel(r) {
     } else if (!t.registered) parts.push(h('div', { class: 'cmd' }, h('p', { class: 'muted' }, `Ääntenlaskija ${slot} ei ole vielä valinnut rooliaan (näkymä: Ääntenlaskija).`)));
   }
 
-  if (active || r) {
+  // Suljetulle kierrokselle määrää kysytään vain, jos se jäi kirjaamatta.
+  if (active || (r && r.present == null)) {
     const cur = active || r;
     parts.push(h('div', { class: 'cmd' },
       h('label', { for: 'present' }, `Äänioikeutettuja läsnä kierroksella ${cur.n} (paikalla ja etänä)`),
