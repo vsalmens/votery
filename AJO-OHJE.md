@@ -68,9 +68,10 @@ tabletti tai läppäri näkösuojan taakse ja sille valvoja.
 - Jokainen käy laitteella **kerran, lipunhakuvaiheen aikana**: syöttää koodinsa, valitsee
   ja vahvistaa. Ruudulle tulee kolmen sanan lipputunniste, jonka voi kirjoittaa muistiin.
 - Laite ei lähetä ääniä heti. Ne odottavat jonossa ja lähtevät, kun puheenjohtaja avaa
-  äänestyksen. **Puheenjohtaja avaa äänestyksen vasta, kun yhteislaitteen jono on käyty
-  läpi**, ja sulkee kierroksen vasta, kun valvoja ilmoittaa laskurin näyttävän
-  "jonossa 0".
+  äänestyksen. **Puheenjohtaja avaa äänestyksen vasta, kun kaikki yhteislaitetta
+  tarvitsevat ovat käyneet laitteella** (lippuja ei saa enää avaamisen jälkeen).
+  **Kierros suljetaan vasta, kun valvoja ilmoittaa laitteen laskurin näyttävän
+  "jonossa 0"**; äänet lähtevät laitteelta noin 20 sekunnin kuluessa avaamisesta.
 - Jos laite sammuu tai sivu suljetaan ennen kuin jono on lähetetty, jonossa olleet äänet
   menetetään ja kierros uusitaan.
 - Laite näkee käyttäjiensä valinnat. Älä käytä yhteislaitteena kenenkään ehdokkaan tai
