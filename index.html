@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nm/rANUBRhP93Y7r0nsjVZ3Y0j0l+uPo0/PKbb5Q0Vo=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/7OBA7dxs6cxv3qzYMup5R/5ByJYwC2ivhLCxypJe1c=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6759,7 +6759,7 @@ ${words.join("-")}`));
       { class: "card" },
       art(BOAT_ART, "Kaarnalaiva purjehtii yöllä järvellä revontulten alla, purjeena keltainen äänestyslippu"),
       h2("h2", {}, "Anna äänestyskoodisi"),
-      h2("p", { class: "muted" }, "Neljä sanaa lapulta tai Zoom-yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti."),
+      h2("p", { class: "muted" }, "Neljä sanaa lapulta tai yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti."),
       wordField("code", CODE_WORDS, "sana-sana-sana-sana"),
       message("code"),
       h2("button", { id: "save-code", class: "primary", onclick: () => {
@@ -6855,7 +6855,7 @@ ${words.join("-")}`));
         { class: "note alarm", id: "code-used" },
         h2("h3", {}, "Koodisi on jo käytetty tällä kierroksella"),
         h2("p", {}, "Et saanut lippua. Jos et itse hakenut lippua toisella laitteella, joku muu on käyttänyt koodiasi."),
-        h2("p", {}, h2("strong", {}, "Ilmoita tästä heti puheenjohtajalle"), " (nosta käsi tai kirjoita Zoomin keskusteluun), ennen kuin äänestys suljetaan."),
+        h2("p", {}, h2("strong", {}, "Ilmoita tästä heti puheenjohtajalle"), " (nosta käsi tai kirjoita videoneuvottelun keskusteluun), ennen kuin äänestys suljetaan."),
         h2("p", { class: "muted" }, "Koodisi tarkiste: ", wordsEl(G2.myChk))
       );
     }
@@ -7568,7 +7568,7 @@ npm ci && npm run verify`),
         { class: "card" },
         h2("h2", {}, "Ääntenlaskija"),
         h2("p", {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st2.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
-        h2("p", { class: "note info" }, "Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi Zoomin tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole."),
+        h2("p", { class: "note info" }, "Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi videoneuvottelun tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole."),
         message("teller"),
         choose,
         st2.tellers.A.registered && st2.tellers.B.registered ? h2("p", { class: "note alarm", id: "teller-nokeys" }, "Molemmat ääntenlaskijat on jo valittu, mutta tällä selaimella ei ole kummankaan avaimia. Jos olet ääntenlaskija, avaa sivu samalla laitteella ja selaimella, jolla valitsit roolisi. Jos avaimet ovat kadonneet, kerro puheenjohtajalle.") : null
@@ -7891,7 +7891,7 @@ npm ci && npm run verify`),
 ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\n\n");
             const ok = await copyText(text);
             G2.form.copyText = ok ? null : text;
-            setMsg("copy", ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.` : "Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.", ok ? "ok" : "error");
+            setMsg("copy", ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä etäosallistujille jokaiselle oma koodi yksityisviestinä.` : "Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.", ok ? "ok" : "error");
             render();
           } }, "Kopioi tekstinä")
         ) : null,

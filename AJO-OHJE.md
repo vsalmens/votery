@@ -7,7 +7,7 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
 
 1. **Tiivistevertailu.** Näkymän `#/tarkastus` kohta Lähdekoodi näyttää vihreää, kun sivu
    vastaa repoa; painikkeesta aukeaa ohje käsin vertailuun. Tarkastaja vertaa julkaistun sivun tiivistettä repon commitiin
-   (komennot README:ssä) ja kirjaa commitin ja tiivisteen muistiin.
+   (komennot README:ssä ja TEKNIIKKA.md:ssä) ja kirjaa commitin ja tiivisteen muistiin.
 2. **Workerin versio.** Ylläpitäjä näyttää Cloudflaren Deployments-näkymästä, että
    live-versio on rakennettu samasta commitista.
 3. Ylläpitäjä antaa hallintasalasanan puheenjohtajalle. Puheenjohtaja aloittaa näkymässä
@@ -26,9 +26,9 @@ Sivu: <https://vsalmens.github.io/votery/> · Yhteinen näkymä: `#/kokous` ·
    äänestyksen koittaessa), koodien jakaja avaa **omalla koneellaan** näkymän `#/koodit`,
    kirjautuu hallintasalasanalla, antaa tavallisten ja rajoitettujen koodien määrät ja
    painaa **Luo koodit**. Näkymää ei saa heijastaa. Laput tulostetaan ja leikataan, tai
-   koodit kopioidaan tekstinä Zoomia varten. Koodeja voi luoda lisää milloin tahansa.
+   koodit kopioidaan tekstinä etäosallistujia varten. Koodeja voi luoda lisää milloin tahansa.
    (Sama komentoriviltä: `npm run codes -- --regular N --restricted M`.)
-   Paikalla olija nostaa lapun kulhosta. Zoom-osallistuja saa koodin yksityisviestinä,
+   Paikalla olija nostaa lapun kulhosta. Etäosallistuja saa koodin videoneuvottelun yksityisviestinä,
    ei koskaan ryhmäkeskusteluun.
 9. Koodi, jolle voi tulla esteellisyys, otetaan **rajoitettujen** kulhosta. Lajia ei
    voi vaihtaa jaon jälkeen.

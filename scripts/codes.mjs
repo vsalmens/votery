@@ -5,7 +5,7 @@
 // Koodit syntyvät tällä koneella. Palvelimelle lähtee koodista vain
 // SHA-256-tiiviste, laji ja kolmen sanan tarkiste. Selväkieliset koodit
 // kirjoitetaan kansioon koodit/ (ei versionhallinnassa): tulostettava
-// HTML-arkki ja tekstitiedosto Zoom-yksityisviestejä varten. Tavalliset ja
+// HTML-arkki ja tekstitiedosto etäosallistujien yksityisviestejä varten. Tavalliset ja
 // rajoitetut tulostuvat erikseen. Skriptin voi ajaa uudelleen, jos koodeja
 // tarvitaan lisää; olemassa olevan koodin lajia ei voi muuttaa.
 //

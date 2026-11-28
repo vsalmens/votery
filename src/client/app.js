@@ -376,7 +376,7 @@ function codeEntry() {
   return h('section', { class: 'card' },
     art(BOAT_ART, 'Kaarnalaiva purjehtii yöllä järvellä revontulten alla, purjeena keltainen äänestyslippu'),
     h('h2', {}, 'Anna äänestyskoodisi'),
-    h('p', { class: 'muted' }, 'Neljä sanaa lapulta tai Zoom-yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti.'),
+    h('p', { class: 'muted' }, 'Neljä sanaa lapulta tai yksityisviestistä. Pienet kirjaimet, väliin väliviiva tai välilyönti.'),
     wordField('code', CODE_WORDS, 'sana-sana-sana-sana'),
     message('code'),
     h('button', { id: 'save-code', class: 'primary', onclick: () => {
@@ -466,7 +466,7 @@ function ticketError(r, rec) {
     return h('div', { class: 'note alarm', id: 'code-used' },
       h('h3', {}, 'Koodisi on jo käytetty tällä kierroksella'),
       h('p', {}, 'Et saanut lippua. Jos et itse hakenut lippua toisella laitteella, joku muu on käyttänyt koodiasi.'),
-      h('p', {}, h('strong', {}, 'Ilmoita tästä heti puheenjohtajalle'), ' (nosta käsi tai kirjoita Zoomin keskusteluun), ennen kuin äänestys suljetaan.'),
+      h('p', {}, h('strong', {}, 'Ilmoita tästä heti puheenjohtajalle'), ' (nosta käsi tai kirjoita videoneuvottelun keskusteluun), ennen kuin äänestys suljetaan.'),
       h('p', { class: 'muted' }, 'Koodisi tarkiste: ', wordsEl(G.myChk)));
   }
   if (rec.error === 'code_unknown') {
@@ -1001,7 +1001,7 @@ function tellerView() {
   if (!held.length) {
     return h('section', { class: 'card' }, h('h2', {}, 'Ääntenlaskija'),
       h('p', {}, `Valitse, kumpi ääntenlaskija olet. Valinta luo samalla avaimesi kaikille ${st.rounds.length} kierrokselle; yksityiset avaimet jäävät vain tälle laitteelle.`),
-      h('p', { class: 'note info' }, 'Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi Zoomin tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole.'),
+      h('p', { class: 'note info' }, 'Käytä koko kokouksen ajan tätä samaa laitetta ja selainta. Älä tyhjennä selaimen tietoja äläkä käytä yksityistä selausta. Jos avaat sivun toisesta sovelluksesta (esimerkiksi videoneuvottelun tai viestisovelluksen linkistä), se voi aueta eri selaimeen, jossa avaimiasi ei ole.'),
       message('teller'),
       choose,
       st.tellers.A.registered && st.tellers.B.registered ? h('p', { class: 'note alarm', id: 'teller-nokeys' }, 'Molemmat ääntenlaskijat on jo valittu, mutta tällä selaimella ei ole kummankaan avaimia. Jos olet ääntenlaskija, avaa sivu samalla laitteella ja selaimella, jolla valitsit roolisi. Jos avaimet ovat kadonneet, kerro puheenjohtajalle.') : null);
@@ -1265,7 +1265,7 @@ function codesView() {
           // jos sekään ei onnistu, koodit näytetään tekstinä käsin kopioitavaksi.
           const ok = await copyText(text);
           G.form.copyText = ok ? null : text;
-          setMsg('copy', ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä Zoomissa jokaiselle oma koodi yksityisviestinä.` : 'Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.', ok ? 'ok' : 'error');
+          setMsg('copy', ok ? `Kopioitu ${made.length} koodia leikepöydälle. Lähetä etäosallistujille jokaiselle oma koodi yksityisviestinä.` : 'Selain esti kopioinnin. Valitse ja kopioi koodit alla olevasta kentästä.', ok ? 'ok' : 'error');
           render();
         } }, 'Kopioi tekstinä')) : null,
       message('copy'),
