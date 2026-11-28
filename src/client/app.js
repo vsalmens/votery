@@ -83,7 +83,7 @@ const keyId = (n) => `${SCOPE}${G.st.election}:${n}`;
 const ERRORS = {
   network: 'Yhteys palvelimeen ei toimi. Yritä uudelleen.',
   phase: 'Toiminto ei ole mahdollinen kierroksen tässä vaiheessa.',
-  unauthorized: 'Hallintasalasana on väärä.',
+  unauthorized: SPACE ? `Hallintasalasana on väärä. Tämä on huone ${SPACE}: käytä tämän huoneen omaa salasanaa.` : 'Hallintasalasana on väärä. Huoneen salasana kelpaa vain huoneen omassa osoitteessa.',
   admin_not_configured: 'Palvelimelle ei ole asetettu hallintasalasanaa.',
   locked: 'Kierroksen sisältö on jo lukittu.',
   round_active: 'Edellinen kierros on vielä kesken.',
@@ -761,7 +761,7 @@ function chairPanel(r) {
     return h('section', { class: 'card', id: 'chair' }, h('h3', {}, 'Hallinta'),
       h('input', { id: 'chair-secret', type: 'password', placeholder: 'Hallintasalasana', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
       h('button', { class: 'primary', id: 'chair-login', onclick: () => act(async () => {
-        sessionStorage.setItem(ADMIN_KEY, G.form.secret || '');
+        sessionStorage.setItem(ADMIN_KEY, (G.form.secret || '').trim()); // liitetyssä salasanassa on usein välilyönti perässä
         G.form.secret = '';
         await admin('ping', {}, 'login');
       }) }, 'Kirjaudu'),
@@ -1209,7 +1209,7 @@ function codesView() {
       h('input', { id: 'codes-secret', type: 'password', placeholder: 'Hallintasalasana', value: G.form.secret || '', autocomplete: 'off', oninput: (e) => { G.form.secret = e.target.value; } }),
       message('codes'),
       h('button', { class: 'primary', id: 'codes-login', onclick: () => act(async () => {
-        sessionStorage.setItem(ADMIN_KEY, G.form.secret || '');
+        sessionStorage.setItem(ADMIN_KEY, (G.form.secret || '').trim()); // liitetyssä salasanassa on usein välilyönti perässä
         G.form.secret = '';
         await admin('ping', {}, 'codes');
       }) }, 'Kirjaudu'));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h5asXTERXHn4MP0S+BtyCBC61SJDJYwKmnbHoc5dZns=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nm/rANUBRhP93Y7r0nsjVZ3Y0j0l+uPo0/PKbb5Q0Vo=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6448,7 +6448,7 @@ ${words.join("-")}`));
   var ERRORS = {
     network: "Yhteys palvelimeen ei toimi. Yritä uudelleen.",
     phase: "Toiminto ei ole mahdollinen kierroksen tässä vaiheessa.",
-    unauthorized: "Hallintasalasana on väärä.",
+    unauthorized: SPACE ? `Hallintasalasana on väärä. Tämä on huone ${SPACE}: käytä tämän huoneen omaa salasanaa.` : "Hallintasalasana on väärä. Huoneen salasana kelpaa vain huoneen omassa osoitteessa.",
     admin_not_configured: "Palvelimelle ei ole asetettu hallintasalasanaa.",
     locked: "Kierroksen sisältö on jo lukittu.",
     round_active: "Edellinen kierros on vielä kesken.",
@@ -7262,7 +7262,7 @@ npm ci && npm run verify`),
           G2.form.secret = e.target.value;
         } }),
         h2("button", { class: "primary", id: "chair-login", onclick: () => act(async () => {
-          sessionStorage.setItem(ADMIN_KEY, G2.form.secret || "");
+          sessionStorage.setItem(ADMIN_KEY, (G2.form.secret || "").trim());
           G2.form.secret = "";
           await admin("ping", {}, "login");
         }) }, "Kirjaudu"),
@@ -7821,7 +7821,7 @@ npm ci && npm run verify`),
         } }),
         message("codes"),
         h2("button", { class: "primary", id: "codes-login", onclick: () => act(async () => {
-          sessionStorage.setItem(ADMIN_KEY, G2.form.secret || "");
+          sessionStorage.setItem(ADMIN_KEY, (G2.form.secret || "").trim());
           G2.form.secret = "";
           await admin("ping", {}, "codes");
         }) }, "Kirjaudu")
