@@ -137,8 +137,12 @@ function neededBoards() {
   const v = route();
   const st = G.st;
   if (v === 'tarkastus') return st.rounds.filter((r) => r.phase !== 'new').map((r) => r.n);
-  if (v === 'kokous') return [stageRound()?.n].filter(Boolean);
-  const r = activeRound() || lastClosed();
+  // Tauluja haetaan vain, kun niitä tarvitaan: jokainen haku on pyyntö palvelimelle.
+  // Suljetun kierroksen taulu haetaan kerran. Kesken olevan kierroksen taulua tarvitsee
+  // vain Tarkastus ja äänestäjä, joka katsoo oman koodinsa tilaa.
+  if (v === 'kokous') return [stageRound()].filter((x) => x?.phase === 'closed').map((x) => x.n);
+  const active = activeRound();
+  const r = active ? (G.form.showCheck ? active : null) : lastClosed();
   // Äänestäjän "Omat ääneni" tarvitsee ne lasketut kierrokset, joilla tämä laite äänesti.
   const own = st.rounds.filter((x) => counted(x) && load(`r${x.n}`)?.done).map((x) => x.n);
   return [...new Set([...(r ? [r.n] : []), ...own])];
@@ -1324,8 +1328,11 @@ async function precompute() {
 
 async function tick() {
   if (!document.hidden) await refresh();
-  const fast = route() === 'kokous' || G.busy;
-  setTimeout(tick, fast ? 2000 : 5000);
+  // Kysely 5 s välein, kun jotain on kesken (kierros auki tai tulos laskematta), muuten
+  // 10 s välein. Piilossa oleva välilehti ei kysele lainkaan.
+  const last = G.st && lastClosed();
+  const busy = !G.st || activeRound() || (last && !counted(last));
+  setTimeout(tick, busy ? 5000 : 10000);
 }
 
 window.addEventListener('hashchange', () => { render(); refresh(); });

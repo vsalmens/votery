@@ -170,6 +170,8 @@ komentoriviltä: `npx wrangler deployments list`.
    `VOTERY_ADMIN=… npm run codes -- --regular 40 --restricted 5`
    Koodeja voi luoda lisää milloin tahansa.
 
-Sivu kysyy tilaa palvelimelta 2–5 sekunnin välein. Cloudflaren ilmaistilin raja on
-100 000 pyyntöä päivässä, mikä riittää noin 40 osallistujan kolmen tunnin kokoukseen.
-Isompaan kokoukseen tarvitaan Workers Paid.
+Sivu kysyy tilaa palvelimelta 5 sekunnin välein, kun kierros on auki tai tulos laskematta,
+ja muulloin 10 sekunnin välein. Piilossa oleva välilehti ei kysele. Yksi auki oleva laite
+tekee siis enintään noin 720 pyyntöä tunnissa. Cloudflaren ilmaistilin raja on 100 000
+pyyntöä päivässä, mikä riittää noin 45–60 laitteen kolmen tunnin kokoukseen. Isompaan
+kokoukseen tarvitaan Workers Paid.

@@ -243,7 +243,7 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     await b.waitForSelector('#released-1');
     assert.equal(await chair.locator('#result').count(), 0, 'tulos näytetään vasta puheenjohtajan komennosta');
     // Tulos ei näy äänestäjälle ennen puheenjohtajan laskentakomentoa, vaikka lukot on avattu.
-    await pages.voter1.waitForFunction(() => /Tulos näkyy kaikille yhtä aikaa/.test(document.body.innerText), null, { timeout: 15000 });
+    await pages.voter1.waitForFunction(() => /Tulos näkyy kaikille yhtä aikaa/.test(document.body.innerText), null, { timeout: 30000 });
     assert.equal(await pages.voter1.locator('#result').count(), 0);
     assert.equal((await s.round(1)).shown, false);
     await chair.click('#count');
@@ -257,12 +257,12 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
 
   await t.test('äänestäjä löytää oman rivinsä ja näkee koodinsa käytetyksi', async () => {
     const p = pages.voter0;
-    await p.waitForSelector('#own-row', { timeout: 15000 });
+    await p.waitForSelector('#own-row', { timeout: 30000 });
     assert.match(await p.textContent('#own-row'), /Oma äänesi.*Aino/s);
     assert.equal((await p.textContent('#own-ticket')).trim().split(' ').length, 3, 'lipputunniste näkyy isolla');
     assert.equal(await p.locator('#my-votes').count(), 0, 'viimeisin kierros ei toistu listassa');
     // Sivu, jolla ei ole lippua, näkee saman tuloksen ilman omaa ääntä.
-    await pages.thief.waitForSelector('#result', { timeout: 15000 });
+    await pages.thief.waitForSelector('#result', { timeout: 30000 });
     assert.equal(await pages.thief.locator('#own-row, #own-missing').count(), 0);
     assert.equal(await p.locator('.rows').count(), 0, 'äänestäjän näkymässä ei listata muiden lippuja ja ääniä');
     assert.equal(await p.locator('#count-tickets').count(), 0);
@@ -353,7 +353,7 @@ test('kokouksen kulku selaimessa', { timeout: 180000 }, async (t) => {
     assert.match(code, /^[a-zäö]+(-[a-zäö]+){3}$/);
     assert.equal((await s.admin('open', { round: 2, question: 'Toinen', options: ['Kyllä', 'Ei'], k: 1, restricted: false })).ok, true);
     // Uuden kierroksen aikana aiemman kierroksen oma ääni ja tunniste pysyvät näkyvissä.
-    await pages.voter0.waitForSelector('#my-votes tr[data-round="1"]', { timeout: 15000 });
+    await pages.voter0.waitForSelector('#my-votes tr[data-round="1"]', { timeout: 30000 });
     assert.match(await pages.voter0.textContent('#my-votes tr[data-round="1"]'), /Kierros 1.*Aino/s);
     assert.ok((await getTicket(s, 2, code)).ticket);
     assert.equal((await s.admin('close', { round: 2 })).ok, true);

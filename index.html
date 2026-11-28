@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/7OBA7dxs6cxv3qzYMup5R/5ByJYwC2ivhLCxypJe1c=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ouO14h7bXWXvcb/d5b5P+vrc+ULp9n/JWKIsfkw3vFI=' 'wasm-unsafe-eval'; style-src 'sha256-io0/oAbpJwq7MIFjLVLvurKU8ufdEmMUcguO9Z92tXA='; connect-src 'self' https://votery.ville-95a.workers.dev https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Votery</title>
@@ -6495,8 +6495,9 @@ ${words.join("-")}`));
     const v2 = route();
     const st2 = G2.st;
     if (v2 === "tarkastus") return st2.rounds.filter((r3) => r3.phase !== "new").map((r3) => r3.n);
-    if (v2 === "kokous") return [stageRound()?.n].filter(Boolean);
-    const r2 = activeRound() || lastClosed();
+    if (v2 === "kokous") return [stageRound()].filter((x2) => x2?.phase === "closed").map((x2) => x2.n);
+    const active = activeRound();
+    const r2 = active ? G2.form.showCheck ? active : null : lastClosed();
     const own = st2.rounds.filter((x2) => counted(x2) && load(`r${x2.n}`)?.done).map((x2) => x2.n);
     return [.../* @__PURE__ */ new Set([...r2 ? [r2.n] : [], ...own])];
   }
@@ -7956,8 +7957,9 @@ ${made.filter((c2) => c2.kind === k2).map((c2) => c2.code).join("\n")}`).join("\
   }
   async function tick() {
     if (!document.hidden) await refresh();
-    const fast = route() === "kokous" || G2.busy;
-    setTimeout(tick, fast ? 2e3 : 5e3);
+    const last = G2.st && lastClosed();
+    const busy = !G2.st || activeRound() || last && !counted(last);
+    setTimeout(tick, busy ? 5e3 : 1e4);
   }
   window.addEventListener("hashchange", () => {
     render();
